@@ -89,16 +89,21 @@ vi.mock('#lib/live/friendInvite.js', () => ({
 
 const state = vi.hoisted(() => ({
 	current: {} as Record<string, unknown>,
+	// When set, the page gets this very object as its store: a reactive one lets a test change
+	// what the page reads after rendering (see `reactiveStoreMock`).
+	instance: null as Record<string, unknown> | null,
 }));
 vi.mock('#lib/live/liveGameStore.svelte.js', () => ({
 	LiveGameStore: class {
 		constructor() {
+			if (state.instance) return state.instance;
 			Object.assign(this, state.current);
 		}
 	},
 }));
 
 import LivePage from './+page.svelte';
+import { reactiveStoreMock } from './reactiveStoreMock.test.svelte';
 
 function storeState(overrides: Record<string, unknown> = {}) {
 	return {
@@ -955,6 +960,7 @@ describe('live board — a game by link the server holds (#276)', () => {
 		cleanup();
 		vi.useRealTimers();
 		invite.link = null;
+		state.instance = null;
 	});
 
 	it('shows the invitation as the waiting state, with the time the friend has left', () => {
@@ -981,15 +987,19 @@ describe('live board — a game by link the server holds (#276)', () => {
 	});
 
 	it('cancels through the server and returns to the setup page only on its answer', async () => {
-		state.current = waiting({
-			authoritativeOver: { result: { Draw: {} }, termination: 'Aborted' },
-		});
+		const store = reactiveStoreMock(waiting());
+		state.instance = store;
 		const { getByRole } = render(LivePage);
 		await fireEvent.click(getByRole('button', { name: 'Cancel this game' }));
-		expect(state.current.abort).toHaveBeenCalledOnce();
-		await waitFor(() =>
-			expect(goto).toHaveBeenCalledWith('/play?tab=friend', { replaceState: true }),
-		);
+		expect(store.abort).toHaveBeenCalledOnce();
+		// Nothing happens on the click alone: the board waits for the server.
+		expect(goto).not.toHaveBeenCalled();
+		expect(invite.forget).not.toHaveBeenCalled();
+
+		await act(() => {
+			store.authoritativeOver = { result: { Draw: {} }, termination: 'Aborted' };
+		});
+		expect(goto).toHaveBeenCalledWith('/play?tab=friend', { replaceState: true });
 		expect(invite.forget).toHaveBeenCalledWith('game-1');
 	});
 
@@ -1003,9 +1013,30 @@ describe('live board — a game by link the server holds (#276)', () => {
 		});
 		expect(goto).not.toHaveBeenCalled();
 		expect(toastStore.error).toHaveBeenCalledWith(
-			'The game could not be cancelled. Check the connection and try again.',
+			'The server has not answered the cancellation yet. Check the connection and try again.',
 		);
 		expect(getByRole('button', { name: 'Cancel this game' })).toHaveProperty('disabled', false);
+	});
+
+	it('still returns to the setup page when the server accepts after the toast', async () => {
+		const store = reactiveStoreMock(waiting());
+		state.instance = store;
+		const { getByRole, queryByText } = render(LivePage);
+		await fireEvent.click(getByRole('button', { name: 'Cancel this game' }));
+		await act(async () => {
+			vi.advanceTimersByTime(6000);
+		});
+		expect(toastStore.error).toHaveBeenCalledOnce();
+
+		await act(() => {
+			store.authoritativeOver = { result: { Draw: {} }, termination: 'Aborted' };
+			store.gameStatus = 'over';
+			store.termination = 'Aborted';
+		});
+		expect(goto).toHaveBeenCalledWith('/play?tab=friend', { replaceState: true });
+		expect(invite.forget).toHaveBeenCalledWith('game-1');
+		// Not the card of a game that ended without this tab asking.
+		expect(queryByText('The game did not start')).toBeNull();
 	});
 
 	it('tells a friend who arrived first that the game starts when the creator is back', () => {
@@ -1040,14 +1071,18 @@ describe('live board — a game by link the server holds (#276)', () => {
 		expect(invite.forget).toHaveBeenCalledWith('game-1');
 	});
 
-	it('says that the friend did not join when the time ran out', () => {
+	it('says the game did not start when it ended without this tab asking, and offers a new link', () => {
+		// The deadline passed, or the friend cancelled while this tab was away: the result does not
+		// say which, so the card names neither.
 		state.current = waiting({
 			gameStatus: 'over',
 			termination: 'Aborted',
 			authoritativeOver: { result: { Draw: {} }, termination: 'Aborted' },
 		});
-		const { getByText, getByRole } = render(LivePage);
-		expect(getByText('Your friend did not join')).toBeTruthy();
+		const { getByText, getByRole, queryByText } = render(LivePage);
+		expect(getByText('The game did not start')).toBeTruthy();
+		expect(getByText(/did not join in time, or cancelled the invitation/)).toBeTruthy();
+		expect(queryByText(/time to join ran out/)).toBeNull();
 		expect(getByRole('link', { name: 'Create a new link' }).getAttribute('href')).toBe(
 			'/play?tab=friend',
 		);

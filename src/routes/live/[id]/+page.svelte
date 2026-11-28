@@ -674,12 +674,17 @@
 	// with `Aborted`, after which the creator is back on the setup page with nothing left behind
 	// (the board is replaced in history, so Back does not return to it). The server may instead
 	// have started the game a moment earlier, because the friend arrived; the board then simply
-	// carries on. No answer at all within a few seconds is said out loud, and the button returns.
+	// carries on. No answer within a few seconds is said out loud and the button returns, but the
+	// request stands: the command cannot be withdrawn, so a late `Aborted` still leads back to setup.
 	const CANCEL_ANSWER_MS = 6000;
+	// Asked for and not yet answered: until the server aborts the game or starts it.
+	let cancelRequested = $state(false);
+	// The button's busy state, which gives up after `CANCEL_ANSWER_MS`.
 	let cancelling = $state(false);
 	let cancelTimer: ReturnType<typeof setTimeout> | undefined;
 	function cancelGame() {
 		if (cancelling) return;
+		cancelRequested = true;
 		cancelling = true;
 		live.abort();
 		clearTimeout(cancelTimer);
@@ -691,26 +696,29 @@
 		}, CANCEL_ANSWER_MS);
 	}
 	$effect(() => {
-		if (!cancelling) return;
+		if (!cancelRequested) return;
 		if (live.authoritativeOver?.termination === 'Aborted') {
 			clearTimeout(cancelTimer);
 			if (page.params.id) forgetFriendInvite(page.params.id);
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() above
 			void goto(friendSetupHref, { replaceState: true });
-		} else if (!live.awaitingJoins) {
+		} else if (!live.awaitingJoins && live.authoritativeOver === null) {
 			// The friend sat down first: the game is on, and there is nothing to cancel any more.
 			clearTimeout(cancelTimer);
+			cancelRequested = false;
 			cancelling = false;
 		}
 	});
 	$effect(() => () => clearTimeout(cancelTimer));
 
-	// The friend never came: the server aborted the game at its deadline. Said as what happened,
-	// with the way to try again, rather than as a bare "Game aborted".
-	const inviteExpired = $derived(
+	// The game by link ended before it started, and not at this tab's request: the friend never
+	// came and the deadline passed, or the friend cancelled while this tab was away. The result does
+	// not say which, so the card names neither, and offers the way to try again rather than a bare
+	// "Game aborted".
+	const inviteEnded = $derived(
 		heldByLink &&
 			storedInvite !== null &&
-			!cancelling &&
+			!cancelRequested &&
 			live.gameStatus === 'over' &&
 			live.termination === 'Aborted' &&
 			live.startup?.phase !== 'active',
@@ -883,11 +891,11 @@
 	{/snippet}
 
 	{#snippet card()}
-		{#if live.gameStatus === 'over' && inviteExpired}
+		{#if live.gameStatus === 'over' && inviteEnded}
 			<GameResultCard
-				headline={m.game_invite_expired_title()}
+				headline={m.game_invite_ended_title()}
 				tone="neutral"
-				reason={m.game_invite_expired_text()}
+				reason={m.game_invite_ended_text()}
 			>
 				<Button variant="primary" block href={friendSetupHref}>{m.game_invite_new_link()}</Button>
 			</GameResultCard>

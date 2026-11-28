@@ -7,8 +7,8 @@
 	// because both seats are registered to the creator; the tab says so and points at the open
 	// tables for a rated game against a person.
 	//
-	// The third step says how the game starts: the server holds a game by link until the friend has
-	// joined (play-api#334, #276), so the clocks start only then.
+	// The third step says only what holds on every server: a server with play-api#334 holds the game
+	// until the friend has joined (#276), an older one starts it a few seconds after it is created.
 	import { resolve } from '$app/paths';
 	import { createFriendGame, FRIEND_COLOR_VALUES, type FriendColor } from '#lib/live/friendGame.js';
 	import { isLiveEnabled } from '#lib/live/liveApi.js';
