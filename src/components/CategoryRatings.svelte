@@ -37,6 +37,8 @@
 </ul>
 <p class="mt-2 text-xs text-content-muted">{m.common_rating_profile_unknown()}</p>
 <details class="mt-2 text-xs text-content-muted">
-	<summary class="cursor-pointer font-semibold">{m.common_rating_explanation()}</summary>
+	<summary class="cursor-pointer py-3.5 font-semibold focus-visible:focus-ring"
+		>{m.common_rating_explanation()}</summary
+	>
 	<p class="mt-2">{m.common_rating_interval_help()}</p>
 </details>
