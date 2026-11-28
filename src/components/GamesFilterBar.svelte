@@ -1,5 +1,15 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
+	// The filters of My games (#151, redrawn in #302): where a game was played, how it went, and
+	// an opponent search that resolves to a `vs=` value.
+	//
+	// The address is the source of truth for all of it. This component only reads `filters` and
+	// reports a proposed next `GamesFilters` through `onChange`; the page turns that into an
+	// address. It is given a ready list of `options` instead of raw games and opponents, so
+	// shaping that data stays in `gamesFilters.ts` (`opponentOptions`).
+	//
+	// `counts` puts the number of games beside each source. The page passes it only when the
+	// numbers are exact, which is when no opponent is chosen.
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		vsParamValue,
 		type GamesFilters,
@@ -7,20 +17,22 @@
 		type ResultFilter,
 		type SourceFilter,
 	} from '#lib/games/gamesFilters.js';
+	import type { SourceCounts } from '#lib/games/gameRows.js';
+	import Button from './ui/Button.svelte';
+	import SegmentedControl from './ui/SegmentedControl.svelte';
 
-	// The filter bar for /games (#151): source/result pills plus an opponent search that resolves
-	// to a `vs=` value. URL is the source of truth for all of it — this component only ever reads
-	// `filters` and reports a proposed next `GamesFilters` via `onChange`; the page owns turning
-	// that into a URL (`goto`). Kept presentation-only and given a ready-made `options` list rather
-	// than raw game/opponent data, so its own tests don't need LocalGameRecord/PlayerOpponent
-	// fixtures — that data-shaping is `gamesFilters.ts`'s job (`opponentOptions`), already tested.
 	interface Props {
 		filters: GamesFilters;
 		options: OpponentOption[];
+		counts?: SourceCounts | null;
 		onChange: (next: GamesFilters) => void;
 	}
 
-	let { filters, options, onChange }: Props = $props();
+	let { filters, options, counts = null, onChange }: Props = $props();
+
+	const instanceId = $props.id();
+	const searchId = `${instanceId}-opponent`;
+	const listId = `${instanceId}-opponents`;
 
 	let searchText = $state('');
 
@@ -28,25 +40,35 @@
 		filters.vs !== null || filters.result !== null || filters.source !== null,
 	);
 
-	// Falls back to a generic label rather than hiding the chip: a bookmarked `vs=` can name an
-	// opponent this guest's not-yet-loaded data doesn't have an option for yet (self-corrects once
-	// playerOpponentsStore/localGamesStore finish loading).
+	// A generic label instead of nothing: a bookmarked `vs=` can name an opponent the data that
+	// is still loading has no option for yet.
 	const selectedLabel = $derived.by(() => {
 		if (!filters.vs) return null;
 		const vs = filters.vs;
 		return (
 			options.find((option) => vsParamValue(option.vs) === vsParamValue(vs))?.label ??
-			'Selected opponent'
+			m.games_filter_opponent_selected()
 		);
 	});
 
-	function setSource(source: SourceFilter | null): void {
-		onChange({ ...filters, source });
-	}
+	// A segmented control needs a value for "no filter".
+	type SourceChoice = SourceFilter | 'all';
+	type ResultChoice = ResultFilter | 'any';
 
-	function setResult(result: ResultFilter | null): void {
-		onChange({ ...filters, result });
-	}
+	const counted = (label: string, count: number | undefined) =>
+		count === undefined ? label : m.games_filter_counted({ label, count });
+
+	const sources = $derived<{ value: SourceChoice; label: string }[]>([
+		{ value: 'all', label: counted(m.games_filter_source_all(), counts?.all) },
+		{ value: 'lobby', label: counted(m.games_filter_source_online(), counts?.online) },
+		{ value: 'device', label: counted(m.games_filter_source_device(), counts?.device) },
+	]);
+	const results: { value: ResultChoice; label: string }[] = [
+		{ value: 'any', label: m.games_filter_result_any() },
+		{ value: 'win', label: m.games_filter_result_won() },
+		{ value: 'loss', label: m.games_filter_result_lost() },
+		{ value: 'draw', label: m.games_filter_result_drawn() },
+	];
 
 	function selectOpponent(): void {
 		const match = options.find((option) => option.label === searchText);
@@ -54,118 +76,47 @@
 		onChange({ ...filters, vs: match.vs });
 		searchText = '';
 	}
-
-	function clearOpponent(): void {
-		onChange({ ...filters, vs: null });
-	}
-
-	function resetAll(): void {
-		onChange({ vs: null, result: null, source: null });
-	}
-
-	function pillClass(active: boolean): string {
-		return active
-			? 'px-3 py-1 rounded-full text-xs font-bold bg-primary text-primary-content transition-colors'
-			: 'px-3 py-1 rounded-full text-xs font-bold bg-surface border border-border text-content-muted hover:text-content transition-colors';
-	}
 </script>
 
-<div class="flex flex-col gap-3 rounded-2xl border border-border bg-surface/40 p-4">
-	<div class="flex flex-wrap items-center gap-2">
-		<span class="text-xs font-bold uppercase tracking-wider text-content-muted">Show</span>
-		<button
-			type="button"
-			onclick={() => setSource(null)}
-			aria-pressed={filters.source === null}
-			class={pillClass(filters.source === null)}
-		>
-			All
-		</button>
-		<button
-			type="button"
-			onclick={() => setSource('device')}
-			aria-pressed={filters.source === 'device'}
-			class={pillClass(filters.source === 'device')}
-		>
-			On this device
-		</button>
-		<button
-			type="button"
-			onclick={() => setSource('lobby')}
-			aria-pressed={filters.source === 'lobby'}
-			class={pillClass(filters.source === 'lobby')}
-		>
-			Online
-		</button>
-	</div>
+<div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+	<SegmentedControl
+		label={m.games_filter_source()}
+		options={sources}
+		value={filters.source ?? 'all'}
+		onchange={(choice) => onChange({ ...filters, source: choice === 'all' ? null : choice })}
+		class="shrink-0 max-sm:w-full"
+	/>
+	<SegmentedControl
+		label={m.games_filter_result()}
+		options={results}
+		value={filters.result ?? 'any'}
+		onchange={(choice) => onChange({ ...filters, result: choice === 'any' ? null : choice })}
+		class="shrink-0 max-sm:w-full"
+	/>
 
-	<div class="flex flex-wrap items-center gap-2">
-		<span class="text-xs font-bold uppercase tracking-wider text-content-muted">Result</span>
-		<button
-			type="button"
-			onclick={() => setResult(null)}
-			aria-pressed={filters.result === null}
-			class={pillClass(filters.result === null)}
-		>
-			All
-		</button>
-		<button
-			type="button"
-			onclick={() => setResult('win')}
-			aria-pressed={filters.result === 'win'}
-			class={pillClass(filters.result === 'win')}
-		>
-			Won
-		</button>
-		<button
-			type="button"
-			onclick={() => setResult('draw')}
-			aria-pressed={filters.result === 'draw'}
-			class={pillClass(filters.result === 'draw')}
-		>
-			Drawn
-		</button>
-		<button
-			type="button"
-			onclick={() => setResult('loss')}
-			aria-pressed={filters.result === 'loss'}
-			class={pillClass(filters.result === 'loss')}
-		>
-			Lost
-		</button>
-	</div>
-
-	<div class="flex flex-wrap items-center gap-2">
-		<label
-			for="games-opponent-search"
-			class="text-xs font-bold uppercase tracking-wider text-content-muted"
-		>
-			Opponent
-		</label>
+	<div class="flex min-w-56 flex-1 items-center gap-2">
+		<label for={searchId} class="sr-only">{m.games_filter_opponent()}</label>
 		{#if filters.vs}
-			<span
-				class="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-sm font-bold text-primary"
+			<output
+				id={searchId}
+				class="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-control border border-border-strong bg-surface-hover px-3.5 font-semibold text-content"
 			>
 				{selectedLabel}
-				<button
-					type="button"
-					onclick={clearOpponent}
-					aria-label="Clear opponent filter"
-					class="hover:text-primary-hover"
-				>
-					×
-				</button>
-			</span>
+			</output>
+			<Button onclick={() => onChange({ ...filters, vs: null })}>
+				{m.games_filter_opponent_clear()}
+			</Button>
 		{:else}
 			<input
-				id="games-opponent-search"
-				list="games-opponent-options"
+				id={searchId}
+				type="search"
+				list={listId}
 				bind:value={searchText}
 				onchange={selectOpponent}
-				placeholder="Search opponent…"
-				class="min-w-0 max-w-xs flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-sm text-content outline-none transition-colors focus:border-primary"
+				placeholder={m.games_filter_opponent_placeholder()}
+				class="min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3.5 text-content focus-visible:focus-ring"
 			/>
-			<datalist id="games-opponent-options">
+			<datalist id={listId}>
 				{#each options as option (vsParamValue(option.vs))}
 					<option value={option.label}></option>
 				{/each}
@@ -174,12 +125,8 @@
 	</div>
 
 	{#if hasActiveFilters}
-		<button
-			type="button"
-			onclick={resetAll}
-			class="self-start text-xs text-content-muted underline hover:text-content"
-		>
-			Reset filters
-		</button>
+		<Button onclick={() => onChange({ vs: null, result: null, source: null })}>
+			{m.games_filter_reset()}
+		</Button>
 	{/if}
 </div>

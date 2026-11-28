@@ -129,7 +129,8 @@ src/
 │   ├── live/[id]/             server-authoritative live board (WebSocket); the watching view of a spectator
 │   ├── lobby/ · bots/ · live/ · table/   old addresses: each only redirects to the place that took
 │   │                          over its job (`lib/shell/redirects`, #265)
-│   ├── games/ · games/[id]/   game history (local + play-api's own lobby/live games), filters +
+│   ├── games/ · games/[id]/   My games (#302): one list of rows for device games and play-api's
+│   │                          own lobby/live games (`lib/games/gameRows`), filters +
 │   │                          head-to-head view (#151), "Show more" pagination (#150) · replay
 │   │                          of a game saved on the device, through the shared replay view (#303)
 │   ├── replay/[id]/           public replay for a server-recorded game (play-api GET
@@ -170,7 +171,7 @@ src/
 │   ├── lib/Chessground.svelte
 │   ├── GameFrame · GameActions · PlayerStrip · TurnCard · GameResultCard · GameWaitingCard · MoveList · MoveStepper · BotBadge · PawnPromotionSelector
 │   ├── WatchActions · WatchOtherGames  the watching view of a live game (#263): flip, share, other games
-│   ├── GameHistoryCard · LiveGameHistoryCard · WdlBar · WdlCounts
+│   ├── GamesFilterBar · WdlBar · WdlCounts   the filters of My games (#302) and the win-draw-loss marks
 │   ├── Profile · ProfileView  the one public profile of a bot or a person (#262): the reader and the template
 │   │                     WdlSummaryCard · MiniBoard · GameSetupPanel
 │   │                     ToastContainer

@@ -16,7 +16,7 @@ describe('GamesFilterBar', () => {
 		const onChange = vi.fn();
 		const { getByRole } = render(GamesFilterBar, { filters: noFilters, options, onChange });
 
-		await fireEvent.click(getByRole('button', { name: 'On this device' }));
+		await fireEvent.click(getByRole('button', { name: 'This device' }));
 
 		expect(onChange).toHaveBeenCalledWith({ vs: null, result: null, source: 'device' });
 	});
@@ -39,7 +39,7 @@ describe('GamesFilterBar', () => {
 			onChange,
 		});
 
-		const input = getByPlaceholderText('Search opponent…') as HTMLInputElement;
+		const input = getByPlaceholderText('Opponent name') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'acme alice' } });
 		await fireEvent.change(input);
 
@@ -58,14 +58,14 @@ describe('GamesFilterBar', () => {
 			onChange,
 		});
 
-		const input = getByPlaceholderText('Search opponent…') as HTMLInputElement;
+		const input = getByPlaceholderText('Opponent name') as HTMLInputElement;
 		await fireEvent.input(input, { target: { value: 'nobody' } });
 		await fireEvent.change(input);
 
 		expect(onChange).not.toHaveBeenCalled();
 	});
 
-	it('shows the selected opponent as a chip instead of the search box', () => {
+	it('shows the selected opponent in place of the search box', () => {
 		const filters: GamesFilters = { ...noFilters, vs: { kind: 'human' } };
 		const { getByText, queryByPlaceholderText } = render(GamesFilterBar, {
 			filters,
@@ -74,7 +74,7 @@ describe('GamesFilterBar', () => {
 		});
 
 		expect(getByText('Anonymous players')).toBeTruthy();
-		expect(queryByPlaceholderText('Search opponent…')).toBeNull();
+		expect(queryByPlaceholderText('Opponent name')).toBeNull();
 	});
 
 	it('falls back to a generic label when vs matches no known option', () => {
@@ -84,12 +84,12 @@ describe('GamesFilterBar', () => {
 		expect(getByText('Selected opponent')).toBeTruthy();
 	});
 
-	it('clearing the opponent chip reports vs: null', async () => {
+	it('clearing the opponent reports vs: null', async () => {
 		const onChange = vi.fn();
 		const filters: GamesFilters = { ...noFilters, vs: { kind: 'human' } };
 		const { getByRole } = render(GamesFilterBar, { filters, options, onChange });
 
-		await fireEvent.click(getByRole('button', { name: 'Clear opponent filter' }));
+		await fireEvent.click(getByRole('button', { name: 'Clear opponent' }));
 
 		expect(onChange).toHaveBeenCalledWith({ ...noFilters, vs: null });
 	});
@@ -112,5 +112,59 @@ describe('GamesFilterBar', () => {
 		await fireEvent.click(resetButton);
 
 		expect(onChange).toHaveBeenCalledWith({ vs: null, result: null, source: null });
+	});
+
+	it('marks the pressed source and result, "All" and "Any result" when nothing is chosen', () => {
+		const idle = render(GamesFilterBar, { filters: noFilters, options, onChange: vi.fn() });
+		const pressed = (view: typeof idle) =>
+			view
+				.getAllByRole('button')
+				.filter((button) => button.getAttribute('aria-pressed') === 'true')
+				.map((button) => button.textContent?.trim());
+		expect(pressed(idle)).toEqual(['All', 'Any result']);
+		idle.unmount();
+
+		const chosen = render(GamesFilterBar, {
+			filters: { vs: null, result: 'loss', source: 'lobby' },
+			options,
+			onChange: vi.fn(),
+		});
+		expect(pressed(chosen)).toEqual(['Online', 'Lost']);
+	});
+
+	it('choosing "All" or "Any result" clears that filter', async () => {
+		const onChange = vi.fn();
+		const filters: GamesFilters = { vs: null, result: 'win', source: 'device' };
+		const { getByRole } = render(GamesFilterBar, { filters, options, onChange });
+
+		await fireEvent.click(getByRole('button', { name: 'All' }));
+		expect(onChange).toHaveBeenLastCalledWith({ vs: null, result: 'win', source: null });
+
+		await fireEvent.click(getByRole('button', { name: 'Any result' }));
+		expect(onChange).toHaveBeenLastCalledWith({ vs: null, result: null, source: 'device' });
+	});
+
+	it('puts the number of games beside each source only when the page passes exact counts', () => {
+		const counted = render(GamesFilterBar, {
+			filters: noFilters,
+			options,
+			counts: { all: 189, online: 61, device: 128 },
+			onChange: vi.fn(),
+		});
+		expect(counted.getByRole('button', { name: 'All 189' })).toBeTruthy();
+		expect(counted.getByRole('button', { name: 'Online 61' })).toBeTruthy();
+		expect(counted.getByRole('button', { name: 'This device 128' })).toBeTruthy();
+		counted.unmount();
+
+		const plain = render(GamesFilterBar, { filters: noFilters, options, onChange: vi.fn() });
+		expect(plain.getByRole('button', { name: 'This device' })).toBeTruthy();
+	});
+
+	it('names the two groups and the search for assistive technology', () => {
+		const view = render(GamesFilterBar, { filters: noFilters, options, onChange: vi.fn() });
+
+		expect(view.getByRole('group', { name: 'Where the game was played' })).toBeTruthy();
+		expect(view.getByRole('group', { name: 'Result' })).toBeTruthy();
+		expect(view.getByLabelText('Opponent')).toBeTruthy();
 	});
 });
