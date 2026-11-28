@@ -1,29 +1,29 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
-	import { m } from '#lib/paraglide/messages.js';
+	// The replay of a game saved on this device, drawn by the shared replay view (#303). The
+	// sibling route `/replay/[id]` shows a game on the server through the same view.
+	//
+	// A game on the device was played by its visitor against a bot that runs in the browser. It
+	// is not rated, its dice were not committed to by a server, and it has no public address, so
+	// this page has no rating lines, no fairness card and nothing to share. It says instead that
+	// the game lives in this browser only.
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { m } from '#lib/paraglide/messages.js';
 	import { getLocalGame, type LocalGameRecord } from '#lib/localGamesDB.js';
 	import { reconstructHistoryMap } from '#lib/history/reconstructHistory.js';
+	import { botAlgorithm, botLabel } from '#lib/bots.js';
+	import { endReasonLabel } from '#lib/gameOutcome.js';
+	import { challengeQuery } from '#lib/live/watching.js';
 	import { buildTurnBlocks } from '#lib/playWithBot/turnBlocks.js';
-	import { botLabel } from '#lib/bots.js';
-	import {
-		playerOutcome,
-		outcomeLabel,
-		endReasonLabel,
-		type GameOutcome,
-	} from '#lib/gameOutcome.js';
+	import { deviceClock, deviceHeadline, turnCount } from '#lib/replay/replayView.js';
+	import ReplayView from '../../../components/ReplayView.svelte';
+	import Button from '../../../components/ui/Button.svelte';
+	import Card from '../../../components/ui/Card.svelte';
+	import Tag from '../../../components/ui/Tag.svelte';
 	import { formatDate } from '../../../utils/formatters';
-	import MoveList from '../../../components/MoveList.svelte';
-	import MoveStepper from '../../../components/MoveStepper.svelte';
-	import Chessground from '../../../components/lib/Chessground.svelte';
-	import type { Key } from '@lichess-org/chessground/types';
-	import '@lichess-org/chessground/assets/chessground.base.css';
-	import '@lichess-org/chessground/assets/chessground.cburnett.css';
 
 	let loading = $state(true);
 	let record = $state<LocalGameRecord | null>(null);
-	let currentMoveIndex = $state(0);
 
 	// Re-fetch when the id changes: SvelteKit reuses this component instance when
 	// navigating between two /games/[id] pages, so onMount would leave stale data.
@@ -32,7 +32,6 @@
 		if (!id) {
 			record = null;
 			loading = false;
-			currentMoveIndex = 0;
 			return;
 		}
 
@@ -42,7 +41,6 @@
 			if (!active) return;
 			record = rec ?? null;
 			loading = false;
-			currentMoveIndex = 0;
 		});
 
 		return () => {
@@ -51,159 +49,85 @@
 	});
 
 	const reconstructed = $derived(record ? reconstructHistoryMap(record.moves_history ?? []) : null);
-	const historyMap = $derived(reconstructed?.historyMap ?? {});
-	const maxMoveIndex = $derived(reconstructed?.maxMoveIndex ?? 0);
-	const historyBlocks = $derived(buildTurnBlocks(historyMap, maxMoveIndex));
-
-	const currentState = $derived(historyMap[String(currentMoveIndex)] ?? null);
-	const currentFen = $derived(currentState?.fen ?? '');
-
-	const lastMove = $derived(
-		currentState?.gameMoveHistoryMove?.from
-			? ([currentState.gameMoveHistoryMove.from, currentState.gameMoveHistoryMove.to] as Key[])
-			: undefined,
+	const blocks = $derived(
+		buildTurnBlocks(reconstructed?.historyMap ?? {}, reconstructed?.maxMoveIndex ?? 0),
 	);
-
-	const orientation = $derived<'white' | 'black'>(
-		record?.player_color === 'BLACK' ? 'black' : 'white',
-	);
-	const opponent = $derived(record ? botLabel(record.bot_id) : '');
-	const playedColor = $derived(record?.player_color === 'BLACK' ? 'Black' : 'White');
-	const outcome = $derived<GameOutcome | null>(
-		record ? playerOutcome(record.result, record.player_color) : null,
-	);
-	const endReason = $derived(record ? endReasonLabel(record.end_reason) : '');
-	const hasReplay = $derived(maxMoveIndex > 0);
-
-	const outcomeClass: Record<GameOutcome, string> = {
-		win: 'bg-primary/15 text-primary border-primary/30',
-		loss: 'bg-danger/15 text-danger border-danger/30',
-		draw: 'bg-surface text-content-muted border-border',
-	};
-
-	function setMove(index: number) {
-		currentMoveIndex = Math.max(0, Math.min(index, maxMoveIndex));
-	}
-
-	function onKeydown(event: KeyboardEvent) {
-		// Don't hijack arrow/Home/End keys while the user is in a form control
-		// (e.g. the theme <select> in the header).
-		const el = document.activeElement;
-		if (
-			el &&
-			(el.tagName === 'INPUT' ||
-				el.tagName === 'TEXTAREA' ||
-				el.tagName === 'SELECT' ||
-				el.hasAttribute('contenteditable'))
-		) {
-			return;
-		}
-
-		switch (event.key) {
-			case 'ArrowLeft':
-				setMove(currentMoveIndex - 1);
-				event.preventDefault();
-				break;
-			case 'ArrowRight':
-				setMove(currentMoveIndex + 1);
-				event.preventDefault();
-				break;
-			case 'Home':
-				setMove(0);
-				event.preventDefault();
-				break;
-			case 'End':
-				setMove(maxMoveIndex);
-				event.preventDefault();
-				break;
-		}
-	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
-<section class="flex flex-col gap-6">
-	<a
-		href={resolve('games')}
-		class="text-sm text-content-muted hover:text-content transition-colors w-fit"
+{#if loading}
+	<!-- One heading in every state; a loaded game names its players instead. -->
+	<h1 class="sr-only">{m.nav_heading_game()}</h1>
+	<div class="h-[480px] animate-pulse rounded-card border border-border bg-surface"></div>
+{:else if !record}
+	<h1 class="sr-only">{m.nav_heading_game()}</h1>
+	<Card padding="lg" class="mx-auto flex w-full max-w-xl flex-col items-center gap-3 text-center">
+		<p class="m-0 font-bold text-content">{m.games_replay_not_on_device()}</p>
+		<Button href={resolve('/games')}>{m.games_replay_to_games()}</Button>
+	</Card>
+{:else}
+	{@const game = record}
+	{@const opponent = botLabel(game.bot_id)}
+	{@const playedBlack = game.player_color === 'BLACK'}
+	{@const you = { name: m.games_replay_you(), bot: false }}
+	{@const bot = { name: opponent, bot: true }}
+	{@const reason = endReasonLabel(game.end_reason)}
+	{@const turns = turnCount(blocks)}
+	<ReplayView
+		backHref={resolve('/games')}
+		backLabel={m.games_replay_back()}
+		white={{ ...(playedBlack ? bot : you), sub: m.common_seat_white() }}
+		black={{ ...(playedBlack ? you : bot), sub: m.common_seat_black() }}
+		meta={m.games_replay_meta_device({ opponent, date: formatDate(game.start_time) })}
+		historyMap={reconstructed?.historyMap ?? {}}
+		maxMoveIndex={reconstructed?.maxMoveIndex ?? 0}
+		orientation={playedBlack ? 'black' : 'white'}
+		gameKey={game.id}
 	>
-		← Back to games
-	</a>
-
-	{#if loading || !record}
-		<!-- One heading in every state; a loaded game names the opponent instead. -->
-		<h1 class="sr-only">{m.nav_heading_game()}</h1>
-	{/if}
-	{#if loading}
-		<div class="h-[480px] rounded-2xl bg-surface/40 border border-border animate-pulse"></div>
-	{:else if !record}
-		<div class="flex flex-col items-center gap-4 py-16 text-center">
-			<p class="text-content-muted">That game isn't on this device.</p>
-			<a
-				href={resolve('games')}
-				class="px-6 py-3 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
+		{#snippet result()}
+			<Card
+				as="section"
+				raised
+				padding="lg"
+				aria-labelledby="replay-result"
+				class="flex flex-col gap-3"
 			>
-				Back to your games
-			</a>
-		</div>
-	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div class="flex flex-col gap-1 min-w-0">
-				<div class="flex items-center gap-2">
-					<span class="text-[11px] font-black uppercase tracking-widest text-content-muted/60"
-						>vs</span
-					>
-					<h1 class="text-xl font-bold text-content truncate">{opponent}</h1>
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+						{m.games_replay_result()}
+					</p>
+					<Tag>{m.games_replay_practice()}</Tag>
 				</div>
-				<span class="text-xs text-content-muted">
-					You played {playedColor} · {formatDate(record.start_time)}{endReason
-						? ` · ${endReason}`
-						: ''}
-				</span>
-			</div>
-			{#if outcome}
-				<span
-					class="shrink-0 px-3 py-1 rounded-lg text-sm font-black uppercase tracking-wider border {outcomeClass[
-						outcome
-					]}"
+				<div>
+					<h2 id="replay-result" class="m-0 text-2xl leading-tight font-bold text-content">
+						{deviceHeadline(game)}
+					</h2>
+					{#if reason}
+						<p class="m-0 mt-1 text-content-muted">{reason}</p>
+					{/if}
+				</div>
+				<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 tabular-nums">
+					<dt class="text-content-muted">{m.games_replay_fact_played()}</dt>
+					<dd class="m-0 font-semibold text-content">{formatDate(game.start_time)}</dd>
+					<dt class="text-content-muted">{m.games_replay_fact_opponent()}</dt>
+					<dd class="m-0 font-semibold text-content">{opponent}</dd>
+					<dt class="text-content-muted">{m.games_replay_fact_clock()}</dt>
+					<dd class="m-0 font-semibold text-content">{deviceClock(game)}</dd>
+					{#if turns > 0}
+						<dt class="text-content-muted">{m.games_replay_fact_length()}</dt>
+						<dd class="m-0 font-semibold text-content">{m.games_replay_turns({ count: turns })}</dd>
+					{/if}
+				</dl>
+				<p class="m-0 rounded-xl bg-surface-hover p-3 text-sm text-content">
+					{m.games_replay_device_note()}
+				</p>
+				<Button
+					variant="primary"
+					block
+					href="{resolve('/play')}{challengeQuery(botAlgorithm(game.bot_id))}"
 				>
-					{outcomeLabel(outcome)}
-				</span>
-			{/if}
-		</div>
-
-		{#if !hasReplay}
-			<div
-				class="rounded-2xl border border-border bg-surface/40 p-6 text-center text-content-muted"
-			>
-				No moves were recorded for this game.
-			</div>
-		{:else}
-			<div class="flex flex-col lg:flex-row gap-6 items-center lg:items-start justify-center">
-				<div class="flex-1 w-full max-w-[480px] flex flex-col gap-4 items-center">
-					<div class="relative w-full max-w-[480px] mx-auto aspect-square">
-						<Chessground
-							class="rounded-xl overflow-hidden shadow-lg"
-							fen={currentFen}
-							{orientation}
-							{lastMove}
-							viewOnly={true}
-						/>
-					</div>
-
-					<MoveStepper {currentMoveIndex} {maxMoveIndex} onSetMove={(i) => setMove(i)} />
-				</div>
-
-				<aside class="w-full lg:w-72 shrink-0 h-[420px] lg:h-[540px]">
-					<MoveList
-						{historyBlocks}
-						{currentMoveIndex}
-						{maxMoveIndex}
-						onSetMove={(i) => setMove(i)}
-						keyboardNavEnabled={true}
-					/>
-				</aside>
-			</div>
-		{/if}
-	{/if}
-</section>
+					{m.games_replay_play_again({ name: opponent })}
+				</Button>
+			</Card>
+		{/snippet}
+	</ReplayView>
+{/if}
