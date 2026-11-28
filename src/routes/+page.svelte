@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { themeStore } from '#lib/stores/themeStore.svelte.js';
-	import ShowcaseMark from '../components/showcase/ShowcaseMark.svelte';
+	import BrandMark from '../components/BrandMark.svelte';
 
 	const storeUrl = 'https://www.amazon.com/dp/B0HL6K9N47/';
 	const cast = [
@@ -44,7 +44,7 @@
 
 <div class="tv">
 	<header class="wrap masthead">
-		<span class="brand"><ShowcaseMark class="size-5" />{m.home_brand_name()}</span>
+		<span class="brand"><BrandMark class="size-5" />{m.home_brand_name()}</span>
 		<a class="browser-link" href={resolve('/play')}
 			>{m.tv_browser()} <span aria-hidden="true">↗</span></a
 		>

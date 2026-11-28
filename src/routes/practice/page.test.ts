@@ -22,6 +22,9 @@ vi.mock('../../components/PawnPromotionSelector.svelte', stub);
 
 vi.mock('#lib/sound.js', () => ({ preloadSounds: vi.fn(), playCue: vi.fn() }));
 vi.mock('#lib/ingest/outbox.js', () => ({ flushOutbox: vi.fn() }));
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 
 const state = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('#lib/playWithBot/index.js', () => ({
@@ -220,5 +223,25 @@ describe('/practice step controls', () => {
 		expect(screen.queryByRole('button', { name: 'First move' })).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: /Return to the game/ }));
 		expect(store.setMoveIndex).toHaveBeenCalledWith(7);
+	});
+});
+
+// The address is the board of a game (#265). With no game on it the visitor belongs on Play,
+// where a game against a starter bot is set up.
+describe('/practice with no game on the board', () => {
+	it('sends the visitor to Play, replacing the address, and shows no setup of its own', () => {
+		goto.mockReset();
+		state.current = storeState({ gameStatus: 'idle' });
+		render(PracticePage);
+		expect(goto).toHaveBeenCalledWith('/play', { replaceState: true });
+		expect(screen.queryByRole('button', { name: 'Start game' })).toBeNull();
+		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+	});
+
+	it('stays where it is while a game is on the board', () => {
+		goto.mockReset();
+		state.current = storeState();
+		render(PracticePage);
+		expect(goto).not.toHaveBeenCalled();
 	});
 });

@@ -7,7 +7,7 @@ on the leaderboard, and history that follows you across devices. Two ways to pla
 - **`/practice` — against our bots**, fully in the browser: the Scala.js engine runs client-side in
   a Web Worker, so a game needs no server at all. Finished games are recorded to
   `dicechess-analytics` as the `playsite` source.
-- **`/lobby` + `/live/[id]` — against another human**, served by the sibling `dicechess-play-api`.
+- **`/play` (a friend by link, an open table) + `/live/[id]` — against another human**, served by the sibling `dicechess-play-api`.
   That server is authoritative: it owns the dice (provably fair), the clocks, and move legality;
   this client only applies versioned events and rolls back optimistic moves.
 
@@ -124,17 +124,18 @@ src/
 │   │                          waiting for an opponent and the top of the rating board
 │   │   └── live/              every live game (#260): a list or small boards, filters by who
 │   │                          plays and by speed, a search by name, "show more"
-│   ├── practice/              vs-bot game (client-authoritative; engine in a Web Worker)
-│   ├── lobby/                 seek list + live-board wall (polls play-api)
-│   ├── live/ · live/[id]/     friend-link entry · server-authoritative live board (WebSocket)
+│   ├── practice/              the board of a game against a starter bot (client-authoritative; engine
+│   │                          in a Web Worker); with no game on it, sends the visitor to /play
+│   ├── live/[id]/             server-authoritative live board (WebSocket); the watching view of a spectator
+│   ├── lobby/ · bots/ · live/ · table/   old addresses: each only redirects to the place that took
+│   │                          over its job (`lib/shell/redirects`, #265)
 │   ├── games/ · games/[id]/   game history (local + play-api's own lobby/live games), filters +
 │   │                          head-to-head view (#151), "Show more" pagination (#150) · replay
 │   ├── replay/[id]/           public replay for a server-recorded game (play-api GET
 │   │                          /games/{id}/history, #163) — engine-walked per-turn positions,
 │   │                          board-flip toggle, provably-fair commit/seed section
 │   ├── leaderboard/           current standings + published snapshots of one rating scale per speed (#124, #261)
-│   ├── bots/                  human-play bot catalog (play-api GET /lobby/bots, ADR-0014)
-│   │   └── [team]/[name]/     a bot's public profile: one template shared with players/[nickname]
+│   ├── bots/[team]/[name]/    a bot's public profile: one template shared with players/[nickname]
 │   │                          (#152, #262)
 │   ├── players/[nickname]/    a person's public profile, the same template (#207, #262)
 │   └── me/                    guest profile + restore code; W-D-L on this device + in the lobby
@@ -160,8 +161,7 @@ src/
 │   ├── ArenaHead · ArenaPlayBar · ArenaLiveGames — the head and the phone "Play a game" bar of
 │   │                          both Arena pages; the games of /arena/live as rows or boards (#260)
 │   ├── PlayFriend · PlayTables · OpenTableWaiting — the friend tab and the open-table tab of
-│   │                          /play (#258), and the wait at one's own table on the game frame,
-│   │                          shared with the lobby
+│   │                          /play (#258), and the wait at one's own table on the game frame
 │   ├── PlayBots               the bot tab of /play (#257): the one list of bots, its filters and
 │   │                          the setup of the game; starts a starter bot game in the browser,
 │   │                          an arena bot game through the catalog, a table bot game by sitting down
@@ -170,7 +170,7 @@ src/
 │   ├── WatchActions · WatchOtherGames  the watching view of a live game (#263): flip, share, other games
 │   ├── GameHistoryCard · LiveGameHistoryCard · WdlBar · WdlCounts
 │   ├── Profile · ProfileView  the one public profile of a bot or a person (#262): the reader and the template
-│   │                     WdlSummaryCard · MiniBoard · GameSetupPanel · ThemeMenu
+│   │                     WdlSummaryCard · MiniBoard · GameSetupPanel
 │   │                     ToastContainer
 │   ├── AdminBotsFilterBar · AdminBotsInventory · AdminBotDetailDrawer — /me/admin/bots
 │   │                          inventory, pure filter bar, and action drawer (#47)
@@ -179,15 +179,11 @@ src/
 │   │                          handoff, registry-driven capability controls (#48)
 │   ├── CategoryRatings        one rating per speed (bullet/blitz/rapid, #258) — shared by both
 │   │                          public profiles; an unplayed speed renders as an explicit dash
-│   ├── TrainingRatings · RatingEstimate · RatingHistory · RatingTable — separate training records,
+│   ├── RatingEstimate · RatingHistory · RatingTable — the leaderboard table,
 │   │                          approximate 95% intervals, provenance, and immutable snapshot selection (#124)
 │   ├── GameRatingContext · GameRatingResult — recorded game domain and per-seat rating decisions;
 │   │                          unknown legacy metadata stays unknown, never inferred from rated=false
-│   ├── AuthMenu               header identity slot — Sign in / nickname badge; renders nothing
-│   │                          while loading or when play-api is unreachable (anonymous-first)
 │   ├── GamesFilterBar         /games's source/result pills + opponent search+chip (#151)
-│   ├── BotCatalogCard · BotChallengePanel — the /bots page's card
-│   │                          (click → wake → config → start)
 │   ├── BotRematchButton       one-click rematch of the bot game that just finished, on the live
 │   │                          board's end-of-game surfaces (same wake → start handshake, #215)
 │   ├── RematchControl         participant rematch flow on ordinary completed HvH result screens
@@ -280,6 +276,7 @@ src/
 │   │                          lookup by ?vs=)
 │   ├── shell/                 destinations — the four destinations, and for every route the one it
 │   │                          belongs to and its default title (#264)
+│   │                          redirects — the old addresses and where each lands (#265)
 │   ├── stores/                singleton rune stores (themeStore, the light/dark/system appearance
 │   │                          applied to the page · localGamesStore ·
 │   │                          playerGamesStore + myGamesStore (paginated, keyset `before` cursor,
@@ -387,7 +384,7 @@ bundle). See `LICENSE`.
 
 The Fortemate name and mark (`static/favicon*.{svg,png}`, `static/apple-touch-icon-180.png`,
 `static/pwa-*.png`, `static/social-preview-1200x630.png`, `static/fortemate-mark.svg`, and the
-inline mark in `src/components/showcase/ShowcaseMark.svelte`) are brand assets, not software: the
+inline mark in `src/components/BrandMark.svelte`) are brand assets, not software: the
 AGPL-3.0-only license does not cover them, and they identify only Fortemate and its projects. They are
 verbatim exports from the private `fortemate/brand` repository (`dist/identity/web`); regenerate
 them there rather than editing the copies here.

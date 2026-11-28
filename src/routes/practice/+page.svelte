@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { playWithBotStore as store } from '#lib/playWithBot/index.js';
-	import GameSetupPanel from '../../components/GameSetupPanel.svelte';
 	import Board from '../../components/Board.svelte';
 	import GameActions from '../../components/GameActions.svelte';
 	import GameFrame from '../../components/GameFrame.svelte';
@@ -18,22 +19,16 @@
 	import { preloadSounds } from '#lib/sound.js';
 	import { endReasonLabel } from '#lib/gameOutcome.js';
 	import { flushOutbox } from '#lib/ingest/outbox.js';
-	import { BOTS, PLAYABLE_BOTS } from '#lib/bots.js';
+	import { BOTS } from '#lib/bots.js';
 	import { RESIGN_CONFIRM_MS } from '#lib/timings.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
-		PRACTICE_COLOR_VALUES,
 		PRACTICE_TIME_PRESETS,
-		practiceTimeGroups,
 		practiceTimeLabel,
 		startPracticeGame,
 		storedPracticeTimeIndex,
 		type PracticeColor,
 	} from '#lib/playWithBot/practiceSetup.js';
-
-	// The setup of a starter bot game is shared with Play (#257), which starts the same game from
-	// the same choices and then hands over to this page.
-	const timeGroups = $derived(practiceTimeGroups());
 
 	// A game that is already on the board was started elsewhere (Play) with its own bot: show that
 	// bot, and offer the rematch against it, rather than this page's default.
@@ -89,6 +84,12 @@
 				})
 			: m.game_practice_frame_title({ name: botName, level: bot?.level ?? '?' }),
 	);
+
+	// The address is the board of a game. With no game on it, whether the visitor came by an old
+	// link or has just left a game, they belong on Play.
+	$effect(() => {
+		if (inLobby) void goto(resolve('/play'), { replaceState: true });
+	});
 
 	function startGame() {
 		startPracticeGame({ algorithm: selectedAlgo, color: selectedColor, timeIndex: selectedTime });
@@ -210,42 +211,9 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if inLobby}
-	<section class="mx-auto flex max-w-md flex-col gap-6">
-		<h1 class="text-2xl font-bold text-content">{m.game_practice_title()}</h1>
-
-		<div class="flex flex-col gap-2">
-			<span class="text-sm font-bold text-content-muted">{m.game_practice_opponent()}</span>
-			{#each PLAYABLE_BOTS as b (b.id)}
-				<button
-					type="button"
-					onclick={() => (selectedAlgo = b.id)}
-					aria-label={m.game_practice_bot_label({ name: b.label, level: b.level })}
-					aria-pressed={selectedAlgo === b.id}
-					class="flex min-h-11 items-center justify-between rounded-control border px-4 py-3 transition-colors focus-visible:focus-ring {selectedAlgo ===
-					b.id
-						? 'border-primary bg-primary/10 text-content'
-						: 'border-border bg-surface text-content-muted hover:text-content'}"
-				>
-					<span class="font-bold">{b.label}</span>
-					<span class="text-xs text-content-muted">{m.game_practice_level({ level: b.level })}</span
-					>
-				</button>
-			{/each}
-		</div>
-
-		<!-- The colour and the clock are always in view: a clock must never tick that the player
-		     did not see coming. A practice game is local and never rated. -->
-		<GameSetupPanel
-			name="practice"
-			{timeGroups}
-			bind:time={selectedTime}
-			colorValues={PRACTICE_COLOR_VALUES}
-			bind:color={selectedColor}
-			rating="unrated"
-			actionLabel={m.game_practice_start()}
-			onstart={startGame}
-		/>
-	</section>
+	<!-- No game on the board: a game against a starter bot is set up on Play (#257), and this
+	     address sends the visitor there (#265). Nothing is drawn meanwhile but the heading. -->
+	<h1 class="sr-only">{m.game_practice_title()}</h1>
 {:else}
 	<GameFrame
 		title={frameTitle}

@@ -177,15 +177,12 @@ describe.each(THEMES)('the board in the %s theme', (theme) => {
 	});
 });
 
-/** Source files that can hold class names. The showcase is left alone: it goes away (#265). */
+/** Source files that can hold class names. */
 function sources(directory: string): string[] {
 	return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(directory, entry.name);
 		if (entry.isDirectory()) {
-			return path === join('src', 'components', 'showcase') ||
-				path === join('src', 'lib', 'paraglide')
-				? []
-				: sources(path);
+			return path === join('src', 'lib', 'paraglide') ? [] : sources(path);
 		}
 		return /\.(svelte|ts|html|css)$/.test(entry.name) && !entry.name.endsWith('.test.ts')
 			? [path]

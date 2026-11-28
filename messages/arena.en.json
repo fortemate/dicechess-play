@@ -25,7 +25,6 @@
 	"arena_featured_dice": "Dice of the side to move: {pieces}",
 	"arena_featured_watch": "Watch this game",
 	"arena_featured_watch_short": "Watch",
-	"arena_featured_seat": "{seat}: {name}",
 	"arena_featured_clock": "{name}, clock {time}",
 	"arena_rating": "rating {rating}",
 	"arena_bot": "Bot",

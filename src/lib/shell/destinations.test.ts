@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DESTINATIONS, ROUTES, destinationOf, titleOf } from './destinations';
+import { REDIRECTS } from './redirects';
 
 // Every page of the application, found on disk, so a route added later cannot be forgotten.
 const ROUTE_IDS = Object.keys(import.meta.glob('/src/routes/**/+page.svelte'))
 	.map((file) => file.replace('/src/routes', '').replace(/\/\+page\.svelte$/, '') || '/')
+	// An old address that only redirects is not a page: it has no title and no destination.
+	.filter((route) => !(route in REDIRECTS))
 	.sort();
 
 describe('the routes of the application', () => {
 	it('are all listed, and nothing is listed that is not a route', () => {
-		expect(ROUTE_IDS.length).toBeGreaterThan(20);
+		expect(ROUTE_IDS.length).toBeGreaterThan(15);
 		expect(Object.keys(ROUTES).sort()).toEqual(ROUTE_IDS);
 	});
 
@@ -37,12 +40,10 @@ describe('the destination a page belongs to', () => {
 	it.each([
 		['/arena', 'arena'],
 		['/arena/live', 'arena'],
-		['/lobby', 'arena'],
-		['/table', 'arena'],
+
 		['/play', 'play'],
 		['/practice', 'play'],
-		['/bots', 'play'],
-		['/live', 'play'],
+
 		['/live/[id]', 'play'],
 		['/leaderboard', 'leaderboard'],
 		['/bots/[team]/[name]', 'leaderboard'],

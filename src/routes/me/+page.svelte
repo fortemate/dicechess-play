@@ -226,13 +226,15 @@
 			<div
 				class="rounded-2xl border border-border bg-surface/40 p-6 flex flex-col items-center gap-3 text-center"
 			>
-				<p class="text-content-muted">You haven't played any lobby games yet.</p>
+				<p class="text-content-muted">You haven't played anyone online yet.</p>
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the tab of open tables -->
 				<a
-					href={resolve('lobby')}
+					href="{resolve('/play')}?tab=table"
 					class="px-5 py-2.5 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
 				>
-					Visit the lobby →
+					Find a game →
 				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</div>
 		{:else}
 			<WdlSummaryCard counts={lobbyOverall} />

@@ -83,8 +83,10 @@ test('the built bundle can play a move', async ({ page }) => {
 		}
 	});
 
-	await page.goto('/practice');
-	await page.getByRole('button', { name: 'Start game' }).click();
+	// A game against a starter bot is set up on Play and played at /practice.
+	await page.goto('/play');
+	await page.getByRole('button', { name: 'Start game' }).first().click();
+	await expect(page).toHaveURL(/\/practice$/);
 	await expect(page.locator('cg-board')).toBeVisible();
 
 	// The game frame (#255): the game takes the screen over from the site header, and its actions
@@ -185,3 +187,19 @@ test('open-source license disclosures are reachable on mobile viewport', async (
 	await expect(page.getByText('GPL-3.0-or-later', { exact: true })).toBeVisible();
 	await expect(page.getByText('AGPL-3.0-only').first()).toBeVisible();
 });
+
+// The old addresses (#265) are in bookmarks and search results. Only the built bundle shows
+// that each of them still opens the place that took over its job, by a direct visit.
+for (const [from, to, heading] of [
+	['/lobby', /\/arena\/live$/, 'Arena'],
+	['/table', /\/arena$/, 'Arena'],
+	['/bots', /\/play$/, 'Play'],
+	['/live', /\/play\?tab=friend$/, 'Play'],
+	['/practice', /\/play$/, 'Play'],
+] as const) {
+	test(`the old address ${from} lands on its new place`, async ({ page }) => {
+		await page.goto(from);
+		await expect(page).toHaveURL(to);
+		await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+	});
+}

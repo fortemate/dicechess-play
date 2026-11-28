@@ -25,7 +25,7 @@
 		 * accidental navigation mid-game. */
 		href?: string;
 		/** Denser row on phones (48px instead of 56px), for a screen that has to fit a full-width
-		 * board above the fold; md+ is unaffected. The showcase table uses it. */
+		 * board above the fold; md+ is unaffected. */
 		compact?: boolean;
 		/** A link beside the player, e.g. "Challenge" next to a bot one is watching. The caller
 		 * resolves the address and words the label. */

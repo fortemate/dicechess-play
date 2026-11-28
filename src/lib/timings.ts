@@ -20,5 +20,5 @@ export const GAME_END_SUSPENSE_MS = 800;
 
 /** Window after a first press of Resign in which a second press confirms it; the button disarms
  * itself when the window lapses. Two presses because a resignation is irreversible, and the
- * same window on every game surface (/live, /practice, the showcase table). */
+ * same window on every game surface (/live, /practice). */
 export const RESIGN_CONFIRM_MS = 3000;

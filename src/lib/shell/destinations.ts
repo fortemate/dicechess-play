@@ -7,9 +7,10 @@
 // (My games, Profile, My bots) belongs to none, and then no destination is marked: it is
 // reached from the account menu.
 //
-// Every route of the application is listed below with its answer, by its route id, so a new
-// route cannot be added without deciding where it belongs: the test of the layout walks the
-// route files and fails on one that is missing here.
+// Every page of the application is listed below with its answer, by its route id, so a new
+// route cannot be added without deciding where it belongs: a test walks the route files and
+// fails on one that is missing here. An old address that only redirects (`shell/redirects`) is
+// not a page and is not listed.
 import { m } from '../paraglide/messages';
 
 export type Destination = 'arena' | 'play' | 'leaderboard' | 'rules';
@@ -38,13 +39,8 @@ export const ROUTES: Record<string, RouteInfo> = {
 	'/': { destination: null, title: m.nav_title_home },
 	'/arena': { destination: 'arena', title: m.nav_title_arena },
 	'/arena/live': { destination: 'arena', title: m.nav_title_arena_live },
-	'/lobby': { destination: 'arena', title: m.nav_title_lobby },
-	'/table': { destination: 'arena', title: m.nav_title_table },
-	'/showcase-preview': { destination: 'arena', title: m.nav_title_showcase_preview },
 	'/play': { destination: 'play', title: m.nav_title_play },
 	'/practice': { destination: 'play', title: m.nav_title_practice },
-	'/bots': { destination: 'play', title: m.nav_title_bots },
-	'/live': { destination: 'play', title: m.nav_title_live },
 	'/live/[id]': { destination: 'play', title: m.nav_title_live_game },
 	'/leaderboard': { destination: 'leaderboard', title: m.nav_title_leaderboard },
 	'/bots/[team]/[name]': { destination: 'leaderboard', title: m.nav_title_bot },

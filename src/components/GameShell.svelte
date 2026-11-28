@@ -27,7 +27,7 @@
 	import AccountMenu from './AccountMenu.svelte';
 	import FirstLoginOnboarding from './FirstLoginOnboarding.svelte';
 	import ToastContainer from './ToastContainer.svelte';
-	import ShowcaseMark from './showcase/ShowcaseMark.svelte';
+	import BrandMark from './BrandMark.svelte';
 
 	$effect(() => {
 		void authStore.refresh();
@@ -36,9 +36,6 @@
 	let { children }: { children: Snippet } = $props();
 
 	const current = $derived(destinationOf(page.route?.id));
-	const fullBleed = $derived(
-		page.url.pathname === '/table' || page.url.pathname === '/showcase-preview',
-	);
 
 	const WIDTH = 'mx-auto w-full max-w-6xl px-3 sm:px-6';
 	const footLink = 'text-content-muted underline-offset-4 hover:text-content hover:underline';
@@ -95,7 +92,7 @@
 						aria-label={m.nav_brand_to_arena()}
 						class="flex min-h-11 items-center gap-2 text-content no-underline focus-visible:focus-ring"
 					>
-						<ShowcaseMark class="size-5 text-content" />
+						<BrandMark class="size-5 text-content" />
 						<span class="text-base font-bold tracking-tight whitespace-nowrap">
 							{m.nav_brand()}
 						</span>
@@ -137,9 +134,7 @@
 		id="main"
 		tabindex="-1"
 		class="w-full flex-grow outline-none {chromeStore.zen
-			? fullBleed
-				? 'max-w-none p-0'
-				: 'mx-auto max-w-[1800px] px-3 py-3 sm:px-6 sm:py-4'
+			? 'mx-auto max-w-[1800px] px-3 py-3 sm:px-6 sm:py-4'
 			: `${WIDTH} py-6 max-sm:pb-24 sm:py-8`}"
 	>
 		{@render children()}

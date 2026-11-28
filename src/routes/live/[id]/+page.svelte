@@ -640,6 +640,9 @@
 
 	const watchedKind = $derived(live.spectator ? gameKind(gameRatingDomain, live.rated) : null);
 
+	// Where a player looks for another person to play: the open tables of Play.
+	const openTablesHref = `${resolve('/play')}?tab=table`;
+
 	// What this game is, for the top bar of the frame.
 	const frameTitle = $derived(
 		m.game_live_title({ white: seatName('White'), black: seatName('Black') }),
@@ -649,7 +652,7 @@
 {#snippet endActions()}
 	{#if rematchOffer}
 		<BotRematchButton setup={rematchOffer} />
-		<Button variant="secondary" block href={resolve('bots')}>
+		<Button variant="secondary" block href={resolve('/play')}>
 			{m.game_live_play_another_bot()}
 		</Button>
 	{:else if rematchEligible}
@@ -661,7 +664,8 @@
 			{m.game_watch_another()}
 		</Button>
 	{:else}
-		<Button variant="primary" block href={resolve(opponentIsBot ? '/bots' : '/lobby')}>
+		<!-- Another bot is on the first tab of Play, another person at an open table. -->
+		<Button variant="primary" block href={opponentIsBot ? resolve('/play') : openTablesHref}>
 			{opponentIsBot ? m.game_live_play_another_bot() : m.game_live_find_another_game()}
 		</Button>
 	{/if}
@@ -676,7 +680,7 @@
 		</div>
 	{/if}
 	<a
-		href={live.spectator ? resolve('/arena') : resolve('lobby')}
+		href={live.spectator ? resolve('/arena') : resolve('/play')}
 		class="inline-flex min-h-11 items-center rounded-control px-2 text-sm font-semibold text-content-muted transition-colors hover:text-content focus-visible:focus-ring"
 	>
 		{live.spectator ? m.game_watch_back_to_arena() : m.game_live_back_to_lobby()}
@@ -696,7 +700,7 @@
 
 <GameFrame
 	title={frameTitle}
-	leaveHref={live.spectator ? resolve('/arena') : resolve('lobby')}
+	leaveHref={live.spectator ? resolve('/arena') : resolve('/play')}
 	sound={{
 		enabled: preferencesStore.soundEnabled,
 		toggle: () => preferencesStore.setSoundEnabled(!preferencesStore.soundEnabled),
