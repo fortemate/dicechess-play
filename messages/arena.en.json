@@ -79,5 +79,44 @@
 	"arena_live_clear": "Clear the filters",
 	"arena_live_showing": "Showing {shown} of {count} live games, top rated first",
 	"arena_live_capped": "The server lists the {listed} most active of {total} games being played.",
-	"arena_live_more": "Show {count} more"
+	"arena_live_more": "Show {count} more",
+	"arena_tab_finished": "Finished",
+	"arena_finished_meta_title": "Finished games — Arena — Dice Chess",
+	"arena_finished_meta_description": "Dice Chess games that ended in the last days: who won, how it ended, and the replay of every one.",
+	"arena_finished_kind_label": "Who played",
+	"arena_finished_result": "Result",
+	"arena_finished_result_any": "Any result",
+	"arena_finished_result_white": "White won",
+	"arena_finished_result_black": "Black won",
+	"arena_finished_result_draw": "Drawn",
+	"arena_finished_col_result": "Result",
+	"arena_finished_col_turns": "Turns",
+	"arena_finished_col_ended": "Ended",
+	"arena_finished_won_white": "White won",
+	"arena_finished_won_black": "Black won",
+	"arena_finished_draw": "Draw",
+	"arena_finished_outcome": "{result} · {ending}",
+	"arena_finished_mark_won": "won",
+	"arena_finished_mark_draw": "draw",
+	"arena_finished_open": "Replay of {white} against {black}: {outcome}, {terms}",
+	"arena_finished_unknown": "—",
+	"arena_finished_unknown_label": "Not recorded",
+	"arena_finished_list_label": "Finished games",
+	"arena_finished_loading": "Loading the games…",
+	"arena_finished_none": "No game has finished in this period.",
+	"arena_finished_no_match": "No finished game matches these filters.",
+	"arena_finished_showing": [
+		{
+			"declarations": ["input days", "local daysPlural = days: plural"],
+			"selectors": ["daysPlural"],
+			"match": {
+				"daysPlural=one": "Showing {shown} of {total} games finished in the last day",
+				"daysPlural=other": "Showing {shown} of {total} games finished in the last {days} days"
+			}
+		}
+	],
+	"arena_finished_showing_plain": "Showing {shown} of {total} finished games",
+	"arena_finished_more": "Show {count} more",
+	"arena_finished_more_loading": "Loading…",
+	"arena_finished_retry": "Try again"
 }
