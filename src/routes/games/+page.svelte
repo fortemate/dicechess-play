@@ -1,9 +1,15 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
+	// My games: every game the visitor has played, the ones the server recorded and the ones
+	// saved on this device, as one list (#302). Each row leads to the replay of its game.
+	//
+	// The two sources stay two sources underneath. The list of device games is whole and local;
+	// the list of server games arrives a page at a time and is narrowed by the server. What this
+	// page adds is one row model for both (`gameRows`) and one set of filters over them.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { m } from '#lib/paraglide/messages.js';
 	import { localGamesStore } from '#lib/stores/localGamesStore.svelte.js';
 	import { myGamesStore, playerGamesStore } from '#lib/stores/playerGamesStore.svelte.js';
 	import {
@@ -23,16 +29,18 @@
 		vsParamValue,
 		type GamesFilters,
 	} from '#lib/games/gamesFilters.js';
+	import { gameRow, sourceCounts } from '#lib/games/gameRows.js';
+	import { RESULT_LABEL, type GameResult } from '#lib/gameOutcome.js';
 	import { totalGames } from '#lib/stats/playerRecord.js';
-	import GameHistoryCard from '../../components/GameHistoryCard.svelte';
-	import LiveGameHistoryCard from '../../components/LiveGameHistoryCard.svelte';
 	import GamesFilterBar from '../../components/GamesFilterBar.svelte';
-	import WdlSummaryCard from '../../components/WdlSummaryCard.svelte';
-	import BotBadge from '../../components/BotBadge.svelte';
+	import WdlBar from '../../components/WdlBar.svelte';
+	import Button from '../../components/ui/Button.svelte';
+	import Card from '../../components/ui/Card.svelte';
+	import Tag from '../../components/ui/Tag.svelte';
+	import { formatDate } from '../../utils/formatters';
 
-	// "Show more" grows the render cap by one page (#150); 24 renders as 12 rows of the 2-column
-	// grid below.
-	const PAGE_SIZE = 24;
+	// "Show more" grows what is rendered by one page (#150).
+	const PAGE_SIZE = 25;
 
 	onMount(() => {
 		void localGamesStore.load();
@@ -100,6 +108,7 @@
 		});
 	}
 
+	const noFilters: GamesFilters = { vs: null, result: null, source: null };
 	const hasActiveFilters = $derived(
 		filters.vs !== null || filters.result !== null || filters.source !== null,
 	);
@@ -122,6 +131,7 @@
 	const paginated = $derived(
 		paginateGameHistory(history, effectiveLive, boundaryHasMore, renderCap, canFetchMore),
 	);
+	const rows = $derived(paginated.visible.map(gameRow));
 
 	function showMore(): void {
 		const needsFetch = paginated.needsFetch;
@@ -130,6 +140,11 @@
 	}
 
 	const options = $derived(opponentOptions(localGamesStore.games, opponentsStore.opponents));
+
+	// How many games each source holds. Exact only without an opponent: the totals come from the
+	// device list and the opponents summary, and neither is narrowed by `vs`.
+	const totals = $derived(sourceCounts(localGamesStore.games.length, opponentsStore.opponents));
+	const counts = $derived(filters.vs === null && localGamesStore.loaded ? totals : null);
 
 	// The head-to-head summary shown above the list when `vs=` is active — always the true overall
 	// record against that opponent, deliberately unaffected by result/source (see
@@ -151,103 +166,202 @@
 	const totalMatchingFilters = $derived.by(() => {
 		if (filters.vs) return headToHead ? totalGames(headToHead.counts) : null;
 		if (hasActiveFilters) return null;
-		const lobbyTotal = opponentsStore.opponents.reduce((sum, o) => sum + o.games, 0);
-		return localGamesStore.games.length + lobbyTotal;
+		return totals.all;
 	});
+
+	// The result is a word in every row; the colour only groups rows of the same kind.
+	const RESULT_TONE: Record<GameResult, string> = {
+		win: 'border-primary bg-primary text-primary-content',
+		loss: 'border-border-strong bg-transparent text-content-muted',
+		draw: 'border-surface-hover bg-surface-hover text-content',
+		unknown: 'border-border bg-transparent text-content-muted',
+	};
+	const COLUMNS =
+		'md:grid md:grid-cols-[5.5rem_minmax(0,1.5fr)_minmax(0,1.3fr)_7rem_7.5rem_9.5rem_1.25rem] md:gap-x-4';
 </script>
 
-<section class="flex flex-col gap-6">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-2xl font-bold text-content">Your games</h1>
-		<p class="text-sm text-content-muted">Every game you've played — on this device and online.</p>
-	</div>
+<section class="flex flex-col gap-5">
+	<header class="flex flex-col gap-1.5">
+		<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+			{m.games_eyebrow()}
+		</p>
+		<h1
+			class="m-0 font-display text-4xl leading-tight font-normal tracking-tight text-content md:text-5xl"
+		>
+			{m.games_heading()}
+		</h1>
+		<p class="m-0 text-content-muted md:text-lg">
+			{counts && counts.all > 0
+				? m.games_lead_totals({ online: counts.online, device: counts.device })
+				: m.games_lead()}
+		</p>
+	</header>
 
-	<GamesFilterBar {filters} {options} onChange={updateFilters} />
+	<GamesFilterBar {filters} {options} {counts} onChange={updateFilters} />
 
 	{#if headToHead}
-		<div class="flex flex-col gap-2">
-			<div class="flex items-center gap-2">
-				<h3 class="text-lg font-bold text-content">{headToHead.label}</h3>
-				{#if headToHead.isBot}<BotBadge />{/if}
+		{@const played = totalGames(headToHead.counts)}
+		<Card
+			as="section"
+			aria-labelledby="games-h2h"
+			class="flex flex-wrap items-center gap-x-7 gap-y-3"
+		>
+			<div class="min-w-48 flex-1">
+				<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+					{m.games_h2h_label()}
+				</p>
+				<h2 id="games-h2h" class="m-0 mt-1 flex items-center gap-2 text-lg font-bold text-content">
+					{m.games_h2h_title({ name: headToHead.label })}
+					{#if headToHead.isBot}<Tag>{m.games_row_bot()}</Tag>{/if}
+				</h2>
 			</div>
-			<WdlSummaryCard counts={headToHead.counts} />
-		</div>
+			<div class="flex min-w-64 flex-2 flex-col gap-2">
+				<WdlBar counts={headToHead.counts} />
+				<p class="m-0 text-content-muted tabular-nums">
+					{m.games_h2h_record({
+						wins: headToHead.counts.wins,
+						losses: headToHead.counts.losses,
+						draws: headToHead.counts.draws,
+					})} · {m.games_h2h_games({ count: played })}
+				</p>
+			</div>
+		</Card>
 	{/if}
 
-	<!-- Hoisted above the branches below (rather than duplicated inside the non-empty one): a guest
-	     whose local list is empty but who HAS played lobby games must still be told the live fetch
-	     failed, not shown a bare "you haven't played any games yet" that contradicts what they know
-	     to be true. -->
+	<!-- Above the branches below, not inside the non-empty one: a visitor whose device list is
+	     empty but who HAS played online must still be told the online list failed, not shown a
+	     bare "you have not played any games yet" that contradicts what they know. -->
 	{#if gamesStore.error}
-		<div
-			class="rounded-xl border border-danger/30 bg-danger/10 p-3 text-center text-xs text-danger"
-		>
-			{gamesStore.error}
-		</div>
+		<p role="alert" class="m-0 rounded-card border border-danger/30 bg-danger/10 p-3 text-danger">
+			{m.games_error_online()}
+		</p>
 	{/if}
 
 	{#if !localGamesStore.loaded && !localGamesStore.error}
-		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4" aria-busy="true">
-			{#each Array.from({ length: 4 }) as _, i (i)}
-				<div class="h-40 rounded-2xl bg-surface/40 border border-border animate-pulse"></div>
+		<div class="flex flex-col gap-2" aria-busy="true">
+			{#each Array.from({ length: 6 }) as _, i (i)}
+				<div class="h-14 animate-pulse rounded-card border border-border bg-surface"></div>
 			{/each}
 		</div>
 	{:else if localGamesStore.error && history.length === 0}
-		<div class="rounded-2xl border border-danger/30 bg-danger/10 p-6 text-center text-danger">
-			Couldn't load your games: {localGamesStore.error}
-		</div>
+		<p role="alert" class="m-0 rounded-card border border-danger/30 bg-danger/10 p-5 text-danger">
+			{m.games_error_device({ error: localGamesStore.error })}
+		</p>
 	{:else if history.length === 0}
-		<div class="flex flex-col items-center gap-4 py-16 text-center">
+		<Card padding="lg" class="flex flex-col items-center gap-3 text-center">
 			{#if hasActiveFilters}
-				<p class="text-content-muted">No games match these filters.</p>
-				<button
-					type="button"
-					onclick={() => updateFilters({ vs: null, result: null, source: null })}
-					class="px-6 py-3 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
-				>
-					Reset filters
-				</button>
+				<p class="m-0 text-content-muted">{m.games_empty_filtered()}</p>
+				<Button variant="primary" onclick={() => updateFilters(noFilters)}>
+					{m.games_filter_reset()}
+				</Button>
 			{:else}
-				<p class="text-content-muted">You haven't played any games yet.</p>
-				<a
-					href={resolve('play')}
-					class="px-6 py-3 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
-				>
-					Play your first game →
-				</a>
+				<p class="m-0 text-content-muted">{m.games_empty()}</p>
+				<Button variant="primary" href={resolve('/play')}>{m.games_empty_play()}</Button>
 			{/if}
-		</div>
+		</Card>
 	{:else}
 		{#if localGamesStore.error}
+			<p role="alert" class="m-0 rounded-card border border-danger/30 bg-danger/10 p-3 text-danger">
+				{m.games_error_device_refresh({ error: localGamesStore.error })}
+			</p>
+		{/if}
+
+		<Card as="section" padding="none" aria-label={m.games_list_label()} class="overflow-hidden">
+			<!-- The head names the columns for the eye. Each row reads itself out in full instead. -->
 			<div
-				class="rounded-xl border border-danger/30 bg-danger/10 p-3 text-center text-xs text-danger"
+				aria-hidden="true"
+				class="hidden min-h-11 items-center bg-surface-hover px-5 text-xs font-bold tracking-widest text-content-muted uppercase {COLUMNS}"
 			>
-				Couldn't refresh your games: {localGamesStore.error}
+				<span>{m.games_col_result()}</span>
+				<span>{m.games_col_opponent()}</span>
+				<span>{m.games_col_summary()}</span>
+				<span>{m.games_col_kind()}</span>
+				<span>{m.games_col_speed()}</span>
+				<span>{m.games_col_played()}</span>
+				<span></span>
 			</div>
-		{/if}
-		<p class="text-xs text-content-muted">
-			Showing {paginated.visible.length}{totalMatchingFilters !== null
-				? ` of ${totalMatchingFilters}`
-				: ''} game{paginated.visible.length === 1 ? '' : 's'}
-		</p>
-		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-			{#each paginated.visible as item (item.source === 'local' ? item.game.id : item.game.gameId)}
-				{#if item.source === 'local'}
-					<GameHistoryCard game={item.game} />
-				{:else}
-					<LiveGameHistoryCard game={item.game} />
-				{/if}
-			{/each}
+			<ul class="m-0 list-none p-0">
+				{#each rows as row (row.key)}
+					{@const date = formatDate(row.playedAt)}
+					<li class="border-t border-border first:border-t-0 md:first:border-t">
+						<a
+							href={resolve(row.replay.route, { id: row.replay.id })}
+							aria-label={m.games_row_open({
+								result: RESULT_LABEL[row.result],
+								opponent: row.opponent,
+								summary: row.summary,
+								kind: row.kind,
+								speed: row.speed,
+								date,
+							})}
+							class="flex min-h-17 items-center gap-3 px-3.5 py-2 text-content no-underline transition-colors hover:bg-surface-hover focus-visible:focus-ring md:min-h-15 md:px-5 {COLUMNS}"
+						>
+							<span>
+								<span
+									class="inline-flex min-w-14 items-center justify-center rounded-lg border px-2.5 py-0.5 text-sm font-bold {RESULT_TONE[
+										row.result
+									]}"
+								>
+									{RESULT_LABEL[row.result]}
+								</span>
+							</span>
+							<span class="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-2">
+								<span class="flex min-w-0 items-center gap-2">
+									<span class="truncate">
+										<span class="text-content-muted">{m.games_row_vs()}</span>
+										<strong class="font-semibold">{row.opponent}</strong>
+									</span>
+									{#if row.bot}<Tag class="max-md:hidden">{m.games_row_bot()}</Tag>{/if}
+									{#if row.rating !== undefined}
+										<span class="shrink-0 text-content-muted tabular-nums max-md:hidden">
+											{Math.round(row.rating)}
+										</span>
+									{/if}
+								</span>
+								<span class="truncate text-sm text-content-muted md:hidden">
+									{row.kind} · {row.speed} · {date}
+								</span>
+							</span>
+							<span class="truncate text-content-muted max-md:hidden">{row.summary}</span>
+							<span class="flex min-w-0 flex-col max-md:hidden">
+								<span class="truncate text-sm font-semibold">{row.kind}</span>
+								{#if row.note}
+									<span class="truncate text-xs text-content-muted">{row.note}</span>
+								{/if}
+							</span>
+							<span class="truncate text-content-muted max-md:hidden">{row.speed}</span>
+							<span class="truncate text-content-muted tabular-nums max-md:hidden">{date}</span>
+							<svg
+								class="shrink-0 text-content-muted"
+								width="18"
+								height="18"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M9 6l6 6-6 6" />
+							</svg>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</Card>
+
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p role="status" class="m-0 text-content-muted tabular-nums">
+				{totalMatchingFilters !== null
+					? m.games_showing_of({ shown: rows.length, total: totalMatchingFilters })
+					: m.games_showing({ shown: rows.length })}
+			</p>
+			{#if paginated.canShowMore}
+				<Button onclick={showMore} disabled={gamesStore.loading}>
+					{gamesStore.loading ? m.games_loading() : m.games_show_more({ count: PAGE_SIZE })}
+				</Button>
+			{/if}
 		</div>
-		{#if paginated.canShowMore}
-			<button
-				type="button"
-				onclick={showMore}
-				disabled={gamesStore.loading}
-				class="self-center px-6 py-2.5 rounded-xl bg-surface border border-border text-content font-bold hover:bg-surface-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-			>
-				{gamesStore.loading ? 'Loading…' : 'Show more'}
-			</button>
-		{/if}
 	{/if}
 </section>

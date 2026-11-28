@@ -56,5 +56,73 @@
 	"games_replay_not_found": "History is not available for this game.",
 	"games_replay_not_found_text": "Either the game has not been archived yet, or it was played before replays existed.",
 	"games_replay_not_on_device": "That game is not on this device.",
-	"games_replay_to_games": "Back to my games"
+	"games_replay_to_games": "Back to my games",
+	"games_eyebrow": "Account",
+	"games_heading": "My games",
+	"games_lead": "Every game you have played, online and on this device.",
+	"games_lead_totals": "{online} online and {device} on this device.",
+	"games_filter_source": "Where the game was played",
+	"games_filter_source_all": "All",
+	"games_filter_source_online": "Online",
+	"games_filter_source_device": "This device",
+	"games_filter_counted": "{label} {count}",
+	"games_filter_result": "Result",
+	"games_filter_result_any": "Any result",
+	"games_filter_result_won": "Won",
+	"games_filter_result_lost": "Lost",
+	"games_filter_result_drawn": "Drawn",
+	"games_filter_opponent": "Opponent",
+	"games_filter_opponent_placeholder": "Opponent name",
+	"games_filter_opponent_selected": "Selected opponent",
+	"games_filter_opponent_clear": "Clear opponent",
+	"games_filter_reset": "Reset filters",
+	"games_h2h_label": "Head to head",
+	"games_h2h_title": "You against {name}",
+	"games_h2h_record": "{wins} won · {losses} lost · {draws} drawn",
+	"games_h2h_games": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} game",
+				"countPlural=other": "{count} games"
+			}
+		}
+	],
+	"games_list_label": "Your games",
+	"games_col_result": "Result",
+	"games_col_opponent": "Opponent",
+	"games_col_summary": "How it ended",
+	"games_col_kind": "Kind",
+	"games_col_speed": "Clock",
+	"games_col_played": "Played",
+	"games_row_vs": "vs",
+	"games_row_summary": "{colour} · {ending}",
+	"games_row_kind_practice": "Practice",
+	"games_row_kind_rated": "Rated",
+	"games_row_kind_unrated": "Not rated",
+	"games_row_note_saving": "Saving…",
+	"games_row_note_local_only": "On this device only",
+	"games_row_anonymous": "Anonymous opponent",
+	"games_row_bot": "BOT",
+	"games_row_open": "{result} against {opponent}, {summary}, {kind}, {speed}, {date}. Open the replay.",
+	"games_showing": [
+		{
+			"declarations": ["input shown", "local shownPlural = shown: plural"],
+			"selectors": ["shownPlural"],
+			"match": {
+				"shownPlural=one": "Showing {shown} game",
+				"shownPlural=other": "Showing {shown} games"
+			}
+		}
+	],
+	"games_showing_of": "Showing {shown} of {total}",
+	"games_show_more": "Show {count} more",
+	"games_loading": "Loading…",
+	"games_error_online": "Your online games could not be loaded. The games on this device are shown.",
+	"games_error_device": "The games on this device could not be loaded: {error}",
+	"games_error_device_refresh": "The games on this device could not be refreshed: {error}",
+	"games_empty": "You have not played any games yet.",
+	"games_empty_play": "Play your first game",
+	"games_empty_filtered": "No games match these filters."
 }
