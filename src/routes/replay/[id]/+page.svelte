@@ -1,5 +1,14 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
+	// The replay of a game on the server (play-api #178), fed by GET /games/{id}/history and
+	// drawn by the shared replay view (#303). The sibling route `/games/[id]` shows a game saved
+	// on the device through the same view.
+	//
+	// The history is neutral: it carries no requester identity (see historyApi.ts), so the page
+	// has no "my" side. White is at the bottom when it opens, the visitor may turn the board
+	// round, and the result names the winner instead of saying "you".
+	//
+	// Nothing about ratings is computed here. The kind of the game and each side's rating change
+	// come from the server through `GameRatingContext` and `GameRatingResult`.
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { isLiveEnabled } from '#lib/live/liveApi.js';
@@ -7,27 +16,19 @@
 	import { getContinuation } from '#lib/live/continuationApi.js';
 	import { resolveChainHead } from '#lib/live/continuationChain.js';
 	import { SPECTATE_PARAM } from '#lib/live/seatLink.js';
+	import { timeControlTerms } from '#lib/live/timeControls.js';
+	import { challengeQuery } from '#lib/live/watching.js';
 	import { reconstructServerHistory } from '#lib/history/reconstructServerHistory.js';
-	import { buildTurnBlocks } from '#lib/playWithBot/turnBlocks.js';
 	import { terminationLabel as getTerminationLabel } from '#lib/gameOutcome.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import BotBadge from '../../../components/BotBadge.svelte';
+	import { buildTurnBlocks } from '#lib/playWithBot/turnBlocks.js';
+	import { botSeats, serverHeadline, serverSide, turnCount } from '#lib/replay/replayView.js';
 	import GameRatingContext from '../../../components/GameRatingContext.svelte';
 	import GameRatingResult from '../../../components/GameRatingResult.svelte';
+	import ReplayView from '../../../components/ReplayView.svelte';
+	import Button from '../../../components/ui/Button.svelte';
+	import Card from '../../../components/ui/Card.svelte';
 	import { formatDate } from '../../../utils/formatters';
-	import MoveList from '../../../components/MoveList.svelte';
-	import MoveStepper from '../../../components/MoveStepper.svelte';
-	import Chessground from '../../../components/lib/Chessground.svelte';
-	import type { Key } from '@lichess-org/chessground/types';
-	import '@lichess-org/chessground/assets/chessground.base.css';
-	import '@lichess-org/chessground/assets/chessground.cburnett.css';
-
-	// Public replay for a server-recorded (lobby/live) game — play-api #178, fed by
-	// GET /games/{id}/history. Distinct from /games/[id] (the IndexedDB-backed local replay): this
-	// route has no "my" identity at all — the wire is neutral/anonymized (see historyApi.ts) — so
-	// unlike the local route there is no fixed orientation to derive; a flip toggle covers both
-	// colours (the DoD's "both colors' POV supported") for a bare shared link just as well as a
-	// click from My Games.
 
 	let loading = $state(true);
 	let history = $state<GameHistory | null>(null);
@@ -37,12 +38,12 @@
 	// never backfilled); `error` is everything else (network, 5xx) and gets its own banner, per the
 	// games-list error-banner convention (#148).
 	let notFound = $state(false);
-	let error = $state<string | null>(null);
-	let currentMoveIndex = $state(0);
-	let orientation = $state<'white' | 'black'>('white');
-	// Which fairness field's Copy button most recently succeeded ('seed' | 'whiteSeed' | 'blackSeed'),
-	// so each button shows its own "Copied" feedback independently.
+	let failed = $state(false);
+	// Which value's Copy button most recently succeeded, so each shows its own feedback.
 	let copiedField = $state<string | null>(null);
+	// The address of this replay: null until asked for, 'copied' once on the clipboard, and the
+	// address itself when the clipboard refused, so the visitor can copy it by hand.
+	let shared = $state<null | 'copied' | { link: string }>(null);
 
 	$effect(() => {
 		const id = page.params.id;
@@ -56,8 +57,8 @@
 		loading = true;
 		ratingDomain = undefined;
 		notFound = false;
-		error = null;
-		currentMoveIndex = 0;
+		failed = false;
+		shared = null;
 
 		fetchGameHistory(id)
 			.then((result) => {
@@ -68,7 +69,7 @@
 			})
 			.catch(() => {
 				if (!active) return;
-				error = "Couldn't load this replay — try again in a minute.";
+				failed = true;
 				loading = false;
 			});
 
@@ -105,45 +106,35 @@
 	const reconstructed = $derived(
 		history ? reconstructServerHistory(history.initialDfen, history.turns) : null,
 	);
-	const historyMap = $derived(reconstructed?.historyMap ?? {});
-	const maxMoveIndex = $derived(reconstructed?.maxMoveIndex ?? 0);
-	const historyBlocks = $derived(buildTurnBlocks(historyMap, maxMoveIndex));
 
-	const currentState = $derived(historyMap[String(currentMoveIndex)] ?? null);
-	const currentFen = $derived(currentState?.fen ?? '');
-
-	const lastMove = $derived(
-		currentState?.gameMoveHistoryMove?.from
-			? ([currentState.gameMoveHistoryMove.from, currentState.gameMoveHistoryMove.to] as Key[])
-			: undefined,
+	const blocks = $derived(
+		buildTurnBlocks(reconstructed?.historyMap ?? {}, reconstructed?.maxMoveIndex ?? 0),
 	);
 
-	const hasReplay = $derived(maxMoveIndex > 0);
+	const white = $derived(serverSide(history?.players.white, m.common_seat_white()));
+	const black = $derived(serverSide(history?.players.black, m.common_seat_black()));
+	const challenges = $derived(botSeats(white, black));
 
-	// Neutral result framing (white-POV, not "you"): this endpoint carries no requester identity.
-	const resultLabel = $derived.by(() => {
-		if (!history) return '';
-		if (history.result === 0) return 'Draw';
-		return history.result === 1 ? 'White won' : 'Black won';
-	});
-	// play-api's termination wire enum is mapped to display labels via getTerminationLabel()
-	// ($lib/gameOutcome), replacing the runtime regex humaniser (#23).
-	const terminationLabel = $derived(history ? getTerminationLabel(history.termination) : '');
+	// Only a registered person has a public profile; a bot's lives at another route and a
+	// nameless seat has none.
+	const profileHref = (seat: 'white' | 'black'): string | undefined => {
+		const face = history?.players[seat];
+		return face?.kind === 'Human' && face.name
+			? resolve('/players/[nickname]', { nickname: face.name })
+			: undefined;
+	};
 
 	// `commit` is meant to always be present (published at game creation, never itself secret) — but
 	// the archive computes it independently of the reveal gate (see play-api's GameArchive), so a
 	// malformed stored server seed could in principle leave it null even when seed/clientSeeds are
-	// populated. Requiring it here too means the fallback copy below never claims a commitment was
-	// published when it wasn't.
-	const fairnessRevealed = $derived(!!history?.fairness.seed && !!history?.fairness.commit);
-
-	function setMove(index: number) {
-		currentMoveIndex = Math.max(0, Math.min(index, maxMoveIndex));
-	}
-
-	function flipBoard() {
-		orientation = orientation === 'white' ? 'black' : 'white';
-	}
+	// populated. Requiring it here too means the page never claims a commitment was published
+	// when it wasn't.
+	const fairness = $derived(history?.fairness ?? null);
+	const revealed = $derived(
+		fairness?.commit && fairness.seed && fairness.clientSeeds
+			? { commit: fairness.commit, seed: fairness.seed, seeds: fairness.clientSeeds }
+			: null,
+	);
 
 	async function copyValue(field: string, value: string) {
 		if (!navigator.clipboard) return;
@@ -158,219 +149,212 @@
 		}
 	}
 
-	function onKeydown(event: KeyboardEvent) {
-		const el = document.activeElement;
-		if (
-			el &&
-			(el.tagName === 'INPUT' ||
-				el.tagName === 'TEXTAREA' ||
-				el.tagName === 'SELECT' ||
-				el.hasAttribute('contenteditable'))
-		) {
-			return;
-		}
-
-		switch (event.key) {
-			case 'ArrowLeft':
-				setMove(currentMoveIndex - 1);
-				event.preventDefault();
-				break;
-			case 'ArrowRight':
-				setMove(currentMoveIndex + 1);
-				event.preventDefault();
-				break;
-			case 'Home':
-				setMove(0);
-				event.preventDefault();
-				break;
-			case 'End':
-				setMove(maxMoveIndex);
-				event.preventDefault();
-				break;
+	async function share() {
+		// The address of a replay carries no seat token: it is the public link of the game.
+		const link = window.location.href;
+		try {
+			if (!navigator.clipboard) throw new Error('no clipboard');
+			await navigator.clipboard.writeText(link);
+			shared = 'copied';
+		} catch {
+			shared = { link };
 		}
 	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+{#snippet message(text: string, detail?: string)}
+	<!-- The page has one heading in every state; a loaded game names its players instead. -->
+	<h1 class="sr-only">{m.nav_heading_replay()}</h1>
+	<Card padding="lg" class="mx-auto flex w-full max-w-xl flex-col items-center gap-3 text-center">
+		<p class="m-0 font-bold text-content">{text}</p>
+		{#if detail}
+			<p class="m-0 text-content-muted">{detail}</p>
+		{/if}
+		<Button href={resolve('/games')}>{m.games_replay_to_games()}</Button>
+	</Card>
+{/snippet}
 
-<section class="flex flex-col gap-6">
-	<a
-		href={resolve('games')}
-		class="text-sm text-content-muted hover:text-content transition-colors w-fit"
-	>
-		← Back to games
-	</a>
-
-	{#if !history}
-		<!-- The page has one heading in every state; a loaded game names its players instead. -->
-		<h1 class="sr-only">{m.nav_heading_replay()}</h1>
-	{/if}
-	{#if !isLiveEnabled()}
-		<div class="rounded-2xl border border-border bg-surface p-6 text-center text-content-muted">
-			Game replay needs a configured play server (<code class="font-mono text-xs"
-				>VITE_PLAY_API_URL</code
-			>) — it is not available in this build.
-		</div>
-	{:else if error}
-		<div
-			class="rounded-xl border border-danger/30 bg-danger/10 p-3 text-center text-sm text-danger"
-		>
-			{error}
-		</div>
-	{:else if loading}
-		<div class="h-[480px] rounded-2xl bg-surface/40 border border-border animate-pulse"></div>
-	{:else if notFound}
-		<div class="flex flex-col items-center gap-4 py-16 text-center">
-			<p class="text-content-muted">History isn't available for this game.</p>
-			<p class="text-xs text-content-muted/70 max-w-sm">
-				Either the game hasn't been archived yet, or it was played before replay existed.
-			</p>
-			<a
-				href={resolve('games')}
-				class="px-6 py-3 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
+{#snippet copyable(label: string, field: string, value: string)}
+	<div class="flex flex-wrap items-center gap-2">
+		<dt class="w-full text-content-muted">{label}</dt>
+		<dd class="m-0 flex min-w-0 flex-1 items-center gap-2">
+			<code
+				class="min-w-0 flex-1 truncate rounded-control border border-border bg-surface-hover px-2 py-2 text-content"
 			>
-				Back to your games
-			</a>
-		</div>
-	{:else if history}
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<div class="flex flex-col gap-1 min-w-0">
-				<h1 class="m-0 flex items-center gap-2 flex-wrap text-base font-normal">
-					<span class="flex items-center gap-1">
-						<span class="font-bold text-content">{history.players.white.name ?? 'Anonymous'}</span>
-						{#if history.players.white.kind === 'Bot'}<BotBadge />{/if}
-					</span>
-					<span class="text-[11px] font-black uppercase tracking-widest text-content-muted/60"
-						>vs</span
-					>
-					<span class="flex items-center gap-1">
-						<span class="font-bold text-content">{history.players.black.name ?? 'Anonymous'}</span>
-						{#if history.players.black.kind === 'Bot'}<BotBadge />{/if}
-					</span>
-				</h1>
-				<span class="text-xs text-content-muted">
-					{formatDate(history.finishedAt)} · {terminationLabel}
+				{value}
+			</code>
+			<Button
+				aria-label={m.games_replay_copy_named({ what: label })}
+				onclick={() => copyValue(field, value)}
+			>
+				<span aria-live="polite">
+					{copiedField === field ? m.games_replay_copied() : m.games_replay_copy()}
 				</span>
-			</div>
-			<span
-				class="shrink-0 px-3 py-1 rounded-lg text-sm font-black uppercase tracking-wider border bg-surface text-content-muted border-border"
-			>
-				{resultLabel}
-			</span>
-		</div>
+			</Button>
+		</dd>
+	</div>
+{/snippet}
 
-		<GameRatingContext
-			domain={ratingDomain}
-			rated={history.rated}
-			timeControl={history.timeControl}
-			hasSeatRating={history.players.white.rating !== undefined ||
-				history.players.black.rating !== undefined}
-		/>
-		<GameRatingResult gameId={history.gameId} onDomain={(domain) => (ratingDomain = domain)} />
-		{#if continuationHref}
-			<div
-				class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3"
+{#if !isLiveEnabled()}
+	{@render message(m.games_replay_unavailable())}
+{:else if failed}
+	<h1 class="sr-only">{m.nav_heading_replay()}</h1>
+	<p
+		role="alert"
+		class="m-0 rounded-card border border-danger/30 bg-danger/10 p-4 text-center text-danger"
+	>
+		{m.games_replay_error()}
+	</p>
+{:else if loading}
+	<h1 class="sr-only">{m.nav_heading_replay()}</h1>
+	<div class="h-[480px] animate-pulse rounded-card border border-border bg-surface"></div>
+{:else if notFound}
+	{@render message(m.games_replay_not_found(), m.games_replay_not_found_text())}
+{:else if history}
+	{@const game = history}
+	<ReplayView
+		backHref={resolve('/games')}
+		backLabel={m.games_replay_back()}
+		white={{ ...white, sub: m.common_seat_white(), href: profileHref('white') }}
+		black={{ ...black, sub: m.common_seat_black(), href: profileHref('black') }}
+		meta={m.games_replay_meta_online({
+			kind: timeControlTerms(game.timeControl),
+			date: formatDate(game.finishedAt),
+		})}
+		historyMap={reconstructed?.historyMap ?? {}}
+		maxMoveIndex={reconstructed?.maxMoveIndex ?? 0}
+		gameKey={game.gameId}
+	>
+		{#snippet result()}
+			<Card
+				as="section"
+				raised
+				padding="lg"
+				aria-labelledby="replay-result"
+				class="flex flex-col gap-3"
 			>
-				<p class="text-sm text-content">These players played on after this game.</p>
-				<!-- The path IS resolve()d (see continuationHref); the rule cannot trace it through the
-				     query string that carries the explicit spectator marker. -->
-				<!-- eslint-disable svelte/no-navigation-without-resolve -->
-				<a
-					href={continuationHref}
-					class="rounded-lg border border-primary bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
-				>
-					Watch the current game →
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			</div>
-		{/if}
-
-		{#if !hasReplay}
-			<div
-				class="rounded-2xl border border-border bg-surface/40 p-6 text-center text-content-muted"
-			>
-				No moves were recorded for this game.
-			</div>
-		{:else}
-			<div class="flex flex-col lg:flex-row gap-6 items-center lg:items-start justify-center">
-				<div class="flex-1 w-full max-w-[480px] flex flex-col gap-4 items-center">
-					<div class="relative w-full max-w-[480px] mx-auto aspect-square">
-						<Chessground
-							class="rounded-xl overflow-hidden shadow-lg"
-							fen={currentFen}
-							{orientation}
-							{lastMove}
-							viewOnly={true}
-						/>
-					</div>
-
-					<div class="flex w-full items-center justify-center gap-2">
-						<MoveStepper {currentMoveIndex} {maxMoveIndex} onSetMove={(i) => setMove(i)} />
-						<button
-							type="button"
-							aria-label="Flip board"
-							onclick={flipBoard}
-							class="px-3 py-2 rounded-lg bg-surface border border-border text-content font-bold hover:bg-surface-hover transition-colors"
+				<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+					{m.games_replay_result()}
+				</p>
+				<div>
+					<h2 id="replay-result" class="m-0 text-2xl leading-tight font-bold text-content">
+						{serverHeadline(game.result, white, black)}
+					</h2>
+					<p class="m-0 mt-1 text-content-muted">{getTerminationLabel(game.termination)}</p>
+				</div>
+				<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 tabular-nums">
+					<dt class="text-content-muted">{m.games_replay_fact_played()}</dt>
+					<dd class="m-0 font-semibold text-content">{formatDate(game.finishedAt)}</dd>
+					<dt class="text-content-muted">{m.games_replay_fact_speed()}</dt>
+					<dd class="m-0 font-semibold text-content">{timeControlTerms(game.timeControl)}</dd>
+					{#if turnCount(blocks) > 0 && (reconstructed?.maxMoveIndex ?? 0) > 0}
+						<dt class="text-content-muted">{m.games_replay_fact_length()}</dt>
+						<dd class="m-0 font-semibold text-content">
+							{m.games_replay_turns({ count: turnCount(blocks) })}
+						</dd>
+					{/if}
+				</dl>
+				<GameRatingContext
+					domain={ratingDomain}
+					rated={game.rated}
+					timeControl={game.timeControl}
+					hasSeatRating={game.players.white.rating !== undefined ||
+						game.players.black.rating !== undefined}
+				/>
+				<GameRatingResult gameId={game.gameId} onDomain={(domain) => (ratingDomain = domain)} />
+				{#if continuationHref}
+					<div class="flex flex-col gap-1 rounded-xl bg-surface-hover p-3">
+						<p class="m-0 text-content">{m.games_replay_played_on()}</p>
+						<!-- The path IS resolve()d (see continuationHref); the rule cannot trace it through the
+						     query string that carries the explicit spectator marker. -->
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						<a
+							href={continuationHref}
+							class="inline-flex min-h-11 w-fit items-center font-bold text-primary underline focus-visible:focus-ring"
 						>
-							⇅
-						</button>
+							{m.games_replay_watch_current()}
+						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 					</div>
+				{/if}
+				<div class="flex flex-col gap-2.5">
+					{#each challenges as bot, index (bot.name)}
+						<Button
+							variant={index === 0 ? 'primary' : 'secondary'}
+							block
+							href="{resolve('/play')}{challengeQuery(bot.name)}"
+						>
+							{m.games_replay_challenge({ name: bot.name })}
+						</Button>
+					{:else}
+						<Button variant="primary" block href={resolve('/play')}>
+							{m.games_replay_play()}
+						</Button>
+					{/each}
+					<Button block onclick={share}>
+						<span aria-live="polite">
+							{shared === 'copied' ? m.game_watch_copied() : m.game_watch_share()}
+						</span>
+					</Button>
 				</div>
+				{#if shared && shared !== 'copied'}
+					<label class="flex flex-col gap-1 text-sm text-content-muted">
+						{m.game_watch_share_failed()}
+						<input
+							readonly
+							value={shared.link}
+							onfocus={(event) => event.currentTarget.select()}
+							class="min-h-11 rounded-control border border-border-strong bg-surface px-3 font-mono text-content"
+						/>
+					</label>
+				{/if}
+			</Card>
+		{/snippet}
 
-				<aside class="w-full lg:w-72 shrink-0 h-[420px] lg:h-[540px]">
-					<MoveList
-						{historyBlocks}
-						{currentMoveIndex}
-						{maxMoveIndex}
-						onSetMove={(i) => setMove(i)}
-						keyboardNavEnabled={true}
-					/>
-				</aside>
-			</div>
-		{/if}
-
-		<div class="rounded-2xl border border-border bg-surface/40 p-5 flex flex-col gap-2">
-			<h3 class="text-xs font-bold uppercase tracking-wider text-content-muted">
-				Provably-fair dice
-			</h3>
-			{#snippet copyableRow(label: string, field: string, value: string)}
-				<div class="flex items-center gap-2">
-					<span class="text-content-muted shrink-0">{label}:</span>
-					<code
-						class="flex-1 min-w-0 truncate bg-background/50 border border-border rounded px-2 py-1 text-content"
-					>
-						{value}
-					</code>
-					<button
-						type="button"
-						onclick={() => copyValue(field, value)}
-						class="shrink-0 px-3 py-1 rounded-lg bg-primary text-primary-content font-bold text-xs hover:bg-primary-hover transition-colors"
-					>
-						{copiedField === field ? 'Copied' : 'Copy'}
-					</button>
-				</div>
-			{/snippet}
-			{#if fairnessRevealed && history.fairness.commit && history.fairness.seed && history.fairness.clientSeeds}
-				<p class="text-xs text-content-muted">
-					Every roll can be independently re-derived from the commitment, the revealed seed, and
-					both sides' client seeds.
+		{#snippet extra()}
+			<Card as="section" padding="lg" aria-labelledby="replay-fair" class="flex flex-col gap-2">
+				<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+					{m.games_replay_fair_label()}
 				</p>
-				<div class="flex flex-col gap-1.5 font-mono text-xs">
-					<span class="text-content-muted"
-						>Commit: <span class="text-content">{history.fairness.commit}</span></span
-					>
-					{@render copyableRow('Seed', 'seed', history.fairness.seed)}
-					{@render copyableRow('White seed', 'whiteSeed', history.fairness.clientSeeds.white)}
-					{@render copyableRow('Black seed', 'blackSeed', history.fairness.clientSeeds.black)}
-				</div>
-			{:else if history.fairness.commit}
-				<p class="text-xs text-content-muted">
-					The dice commitment is published up front; the server seed is revealed the moment the game
-					ends and will appear here then.
-				</p>
-			{:else}
-				<p class="text-xs text-content-muted">Fairness details aren't available for this game.</p>
-			{/if}
-		</div>
-	{/if}
-</section>
+				{#if revealed}
+					<h2 id="replay-fair" class="m-0 text-base font-bold text-content">
+						{m.games_replay_fair_revealed()}
+					</h2>
+					<p class="m-0 text-sm text-content-muted">{m.games_replay_fair_revealed_text()}</p>
+					<details>
+						<summary
+							class="flex min-h-11 w-fit cursor-pointer items-center font-bold text-primary focus-visible:focus-ring"
+						>
+							{m.games_replay_fair_show()}
+						</summary>
+						<dl class="m-0 mt-1 flex flex-col gap-3 font-mono text-xs">
+							<div class="flex flex-col gap-1">
+								<dt class="text-content-muted">{m.games_replay_fair_commit()}</dt>
+								<dd class="m-0 break-all text-content">{revealed.commit}</dd>
+							</div>
+							{@render copyable(m.games_replay_fair_seed(), 'seed', revealed.seed)}
+							{@render copyable(m.games_replay_fair_white(), 'whiteSeed', revealed.seeds.white)}
+							{@render copyable(m.games_replay_fair_black(), 'blackSeed', revealed.seeds.black)}
+						</dl>
+					</details>
+				{:else if fairness?.commit}
+					<h2 id="replay-fair" class="m-0 text-base font-bold text-content">
+						{m.games_replay_fair_pending()}
+					</h2>
+					<p class="m-0 text-sm text-content-muted">{m.games_replay_fair_pending_text()}</p>
+				{:else}
+					<h2 id="replay-fair" class="m-0 text-base font-normal text-content-muted">
+						{m.games_replay_fair_unavailable()}
+					</h2>
+				{/if}
+				<a
+					href="https://bots.fortemate.com/provably-fair/"
+					rel="external"
+					class="inline-flex min-h-11 w-fit items-center font-bold text-primary underline focus-visible:focus-ring"
+				>
+					{m.games_replay_fair_how()}
+				</a>
+			</Card>
+		{/snippet}
+	</ReplayView>
+{/if}

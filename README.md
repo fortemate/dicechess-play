@@ -131,9 +131,11 @@ src/
 │   │                          over its job (`lib/shell/redirects`, #265)
 │   ├── games/ · games/[id]/   game history (local + play-api's own lobby/live games), filters +
 │   │                          head-to-head view (#151), "Show more" pagination (#150) · replay
+│   │                          of a game saved on the device, through the shared replay view (#303)
 │   ├── replay/[id]/           public replay for a server-recorded game (play-api GET
 │   │                          /games/{id}/history, #163) — engine-walked per-turn positions,
 │   │                          board-flip toggle, provably-fair commit/seed section
+│   │                          — drawn by the shared replay view (`components/ReplayView`, #303)
 │   ├── leaderboard/           current standings + published snapshots of one rating scale per speed (#124, #261)
 │   ├── bots/[team]/[name]/    a bot's public profile: one template shared with players/[nickname]
 │   │                          (#152, #262)
@@ -271,6 +273,8 @@ src/
 │   ├── history/               move-history reconstruction for replays: reconstructHistoryMap
 │   │                          (local IndexedDB games) · reconstructServerHistory (play-api's
 │   │                          per-turn archive → the same historyMap shape, #163)
+│   ├── replay/                replayView: what a replay says beyond its moves — the two seats,
+│   │                          the headline of a server game and of a device game (#303)
 │   ├── stats/                 playerRecord (local W-D-L) · lobbyRecord (play-api opponents
 │   │                          aggregate + /me's "In the lobby" label/link helpers, head-to-head
 │   │                          lookup by ?vs=)
