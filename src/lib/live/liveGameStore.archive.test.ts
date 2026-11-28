@@ -168,6 +168,38 @@ describe('LiveGameStore evicted-room fallback', () => {
 		expect(DeadWebSocket.opened).toHaveLength(socketsAtEnd);
 	});
 
+	it('asks the archive again before calling a game gone: one that just ended is shown as finished', async () => {
+		// The game ended between the two reads: the archive said 404 while it was live, and the live
+		// state said 404 once the finished room was evicted.
+		const fetchHistory = vi
+			.spyOn(historyApi, 'fetchGameHistory')
+			.mockResolvedValueOnce(null)
+			.mockResolvedValue(history({ result: 1, termination: 'timeout' }));
+		vi.spyOn(liveApi, 'liveGameExists').mockResolvedValue(false);
+		store.connect('game-1', 'seat-token', 'white');
+		await firstAttemptFails();
+
+		expect(fetchHistory).toHaveBeenCalledTimes(2);
+		expect(store.gone).toBe(false);
+		expect(store.gameStatus).toBe('over');
+		expect(store.outcome).toBe('won');
+	});
+
+	it('keeps retrying when the second archive read fails', async () => {
+		vi.spyOn(historyApi, 'fetchGameHistory')
+			.mockResolvedValueOnce(null)
+			.mockRejectedValueOnce(new Error('network'))
+			.mockResolvedValue(null);
+		vi.spyOn(liveApi, 'liveGameExists').mockResolvedValueOnce(false).mockResolvedValue(true);
+		store.connect('game-1', 'seat-token', 'white');
+		await firstAttemptFails();
+
+		expect(store.gone).toBe(false);
+		const before = DeadWebSocket.opened.length;
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(DeadWebSocket.opened.length).toBeGreaterThan(before);
+	});
+
 	it('does not take a failed read of the live state for a gone game', async () => {
 		vi.spyOn(historyApi, 'fetchGameHistory').mockResolvedValue(null);
 		vi.spyOn(liveApi, 'liveGameExists').mockResolvedValue(null);

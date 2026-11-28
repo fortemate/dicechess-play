@@ -939,21 +939,24 @@ export class LiveGameStore {
 		if (this.isOver() || this.gone || this.archiveProbeInFlight || this.gameId === '') return;
 		this.archiveProbeInFlight = true;
 		try {
-			const history = await fetchGameHistory(this.gameId);
+			let history = await fetchGameHistory(this.gameId);
 			// Re-check after the await: the live path may have ended the game while this was in flight.
 			if (epoch !== this.epoch || this.isOver()) return;
 			if (history === null) {
 				// No archive: an ordinary live game whose socket dropped, or a game that is gone (#276).
-				// Only the second answers 404 for its live state too; then stop retrying for good.
-				if (
-					(await liveGameExists(this.gameId)) === false &&
-					epoch === this.epoch &&
-					!this.isOver()
-				) {
+				// Only the second answers 404 for its live state too.
+				const live = await liveGameExists(this.gameId);
+				if (live !== false || epoch !== this.epoch || this.isOver()) return;
+				// The two reads are not one moment: a game that ended between them was evicted after
+				// the archive said 404, and its row is there by now. Ask the archive once more before
+				// calling the game gone; a failed read throws and leaves the socket retrying.
+				history = await fetchGameHistory(this.gameId);
+				if (epoch !== this.epoch || this.isOver()) return;
+				if (history === null) {
 					this.gone = true;
 					this.client?.close();
+					return;
 				}
-				return;
 			}
 			const finished = finishedFromHistory(history);
 			this.players = history.players;
