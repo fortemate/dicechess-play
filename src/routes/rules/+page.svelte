@@ -102,7 +102,10 @@
 {/snippet}
 
 <div class="flex w-full flex-col gap-x-16 gap-y-8 lg:flex-row lg:items-start">
-	<nav aria-label={m.rules_toc_label()} class="sticky top-20 w-64 shrink-0 max-lg:hidden">
+	<nav
+		aria-label={m.rules_toc_label()}
+		class="sticky top-20 -m-1 max-h-[calc(100dvh-6rem)] w-66 shrink-0 overflow-y-auto p-1 max-lg:hidden"
+	>
 		<p class="m-0 px-3 pb-2 text-xs font-bold tracking-widest text-content-muted uppercase">
 			{m.rules_toc_heading()}
 		</p>
