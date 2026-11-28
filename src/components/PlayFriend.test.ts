@@ -60,9 +60,13 @@ describe('PlayFriend', () => {
 		await waitFor(() =>
 			expect(location.href).toBe('https://play.example/live/g1?seat=tb&as=black'),
 		);
-		expect(api.createGame).toHaveBeenCalledExactlyOnceWith('guest-uuid', 'guest-uuid', {
-			SuddenDeath: { initialSeconds: 600 },
-		});
+		// The last argument asks the server to hold the game until the friend has joined (#276).
+		expect(api.createGame).toHaveBeenCalledExactlyOnceWith(
+			'guest-uuid',
+			'guest-uuid',
+			{ SuddenDeath: { initialSeconds: 600 } },
+			true,
+		);
 		// The friend's link travels through session storage, never through the address.
 		expect(invite.rememberFriendInvite).toHaveBeenCalledExactlyOnceWith(
 			'g1',

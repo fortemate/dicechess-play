@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createGame, getMoves, getRulesVersion, getState, isLiveEnabled, wsUrl } from './liveApi';
+import {
+	createGame,
+	getMoves,
+	getRulesVersion,
+	getState,
+	isLiveEnabled,
+	liveGameExists,
+	wsUrl,
+} from './liveApi';
 
 describe('liveApi', () => {
 	beforeEach(() => vi.stubEnv('VITE_PLAY_API_URL', 'http://localhost:8080'));
@@ -60,6 +68,41 @@ describe('liveApi', () => {
 		await createGame('a', 'b', null);
 		const init = fetchMock.mock.calls[0][1] as RequestInit;
 		expect(JSON.parse(init.body as string)).toEqual({ white: 'a', black: 'b' });
+	});
+
+	it('createGame asks for the waiting phase of a game by link only when told to (#276)', async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ gameId: 'g', commit: 'c', tokens: [] }),
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		await createGame('a', 'a', null, true);
+		await createGame('a', 'a', null);
+		const bodies = fetchMock.mock.calls.map(([, init]) =>
+			JSON.parse((init as RequestInit).body as string),
+		);
+		expect(bodies).toEqual([
+			{ white: 'a', black: 'a', awaitJoins: true },
+			{ white: 'a', black: 'a' },
+		]);
+	});
+
+	it.each([
+		['a live game', { ok: true, status: 200 }, true],
+		['a game the server does not know', { ok: false, status: 404 }, false],
+		['a server error, which says neither', { ok: false, status: 503 }, null],
+	])('liveGameExists answers for %s', async (_what, response, expected) => {
+		const fetchMock = vi.fn().mockResolvedValue(response);
+		vi.stubGlobal('fetch', fetchMock);
+
+		await expect(liveGameExists('game-1')).resolves.toBe(expected);
+		expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:8080/games/game-1');
+	});
+
+	it('liveGameExists treats a transport failure as no answer', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')));
+		await expect(liveGameExists('game-1')).resolves.toBeNull();
 	});
 
 	it('getState throws on a non-ok response', async () => {

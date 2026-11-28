@@ -13,7 +13,9 @@
 	// own visible text, in both of its states, and only takes a different name when it cannot
 	// be pressed and has to say why.
 	//
-	// Leave a control out to hide it: a spectator gets no draw and no resign button.
+	// Leave a control out to hide it: a spectator gets no draw and no resign button. A game by link
+	// that still waits for the friend (#276) has neither: nothing has been played, so the way out
+	// is "Cancel this game", which ends it with no result.
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './ui/Button.svelte';
 
@@ -42,9 +44,15 @@
 			/** Lets the page take the first press back when focus leaves the button. */
 			onblur?: () => void;
 		};
+		cancel?: {
+			/** The page asked the server and waits for its answer. */
+			busy: boolean;
+			disabled?: boolean;
+			onpress: () => void;
+		};
 	}
 
-	let { moves, draw, resign }: Props = $props();
+	let { moves, draw, resign, cancel }: Props = $props();
 
 	const DRAW_TEXT: Record<DrawState, () => string> = {
 		idle: m.game_action_draw_offer,
@@ -56,7 +64,7 @@
 	const WRAP = 'flex-1 px-2 text-center leading-tight whitespace-normal';
 </script>
 
-{#if moves || draw || resign}
+{#if moves || draw || resign || cancel}
 	<div role="group" aria-label={m.game_actions_region()} class="flex items-stretch gap-2">
 		{#if moves}
 			<Button
@@ -98,6 +106,24 @@
 				{resign.armed
 					? (resign.armedText ?? m.game_action_resign_confirm())
 					: m.game_action_resign()}
+			</Button>
+		{/if}
+		{#if cancel}
+			<!-- Named by its long text on every width, so a phone's "Cancel game" is the same
+			     control to a screen reader as the desktop's "Cancel this game". -->
+			<Button
+				variant="secondary"
+				class={WRAP}
+				aria-label={cancel.busy ? m.game_action_cancelling() : m.game_action_cancel()}
+				disabled={cancel.disabled || cancel.busy}
+				onclick={cancel.onpress}
+			>
+				{#if cancel.busy}
+					{m.game_action_cancelling()}
+				{:else}
+					<span class="md:hidden">{m.game_action_cancel_short()}</span>
+					<span class="max-md:hidden">{m.game_action_cancel()}</span>
+				{/if}
 			</Button>
 		{/if}
 	</div>

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LiveGameStore } from './liveGameStore.svelte';
 import * as historyApi from './historyApi';
+import * as liveApi from './liveApi';
 import type { GameHistory } from './historyApi';
 
 /*
@@ -140,10 +141,41 @@ describe('LiveGameStore evicted-room fallback', () => {
 
 	it('keeps reconnecting when the archive has no row: the game may simply still be live', async () => {
 		vi.spyOn(historyApi, 'fetchGameHistory').mockResolvedValue(null);
+		vi.spyOn(liveApi, 'liveGameExists').mockResolvedValue(true);
 		store.connect('game-1', 'seat-token', 'white');
 		await firstAttemptFails();
 
 		expect(store.gameStatus).toBe('connecting');
+		const before = DeadWebSocket.opened.length;
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(DeadWebSocket.opened.length).toBeGreaterThan(before);
+	});
+
+	it('calls a game gone, and stops retrying, when neither the archive nor the server knows it', async () => {
+		// A game by link that was cancelled, or that nobody joined in time (#276): it ends Aborted,
+		// is evicted, and is never archived.
+		vi.spyOn(historyApi, 'fetchGameHistory').mockResolvedValue(null);
+		const exists = vi.spyOn(liveApi, 'liveGameExists').mockResolvedValue(false);
+		store.connect('game-1', 'seat-token', 'black');
+		await firstAttemptFails();
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(exists).toHaveBeenCalledWith('game-1');
+		expect(store.gone).toBe(true);
+		expect(store.gameStatus).toBe('connecting');
+		const socketsAtEnd = DeadWebSocket.opened.length;
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(DeadWebSocket.opened).toHaveLength(socketsAtEnd);
+	});
+
+	it('does not take a failed read of the live state for a gone game', async () => {
+		vi.spyOn(historyApi, 'fetchGameHistory').mockResolvedValue(null);
+		vi.spyOn(liveApi, 'liveGameExists').mockResolvedValue(null);
+		store.connect('game-1', 'seat-token', 'white');
+		await firstAttemptFails();
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(store.gone).toBe(false);
 		const before = DeadWebSocket.opened.length;
 		await vi.advanceTimersByTimeAsync(5_000);
 		expect(DeadWebSocket.opened.length).toBeGreaterThan(before);
@@ -163,6 +195,7 @@ describe('LiveGameStore evicted-room fallback', () => {
 			.spyOn(historyApi, 'fetchGameHistory')
 			.mockResolvedValueOnce(null)
 			.mockResolvedValue(history());
+		vi.spyOn(liveApi, 'liveGameExists').mockResolvedValue(true);
 
 		store.connect('game-1', 'seat-token', 'black');
 		await firstAttemptFails();

@@ -106,6 +106,10 @@ function storeState(overrides: Record<string, unknown> = {}) {
 		termination: 'Resign',
 		authoritativeOver: { result: { Win: { side: 'White' } }, termination: 'Resign' },
 		rematchStartup: null,
+		startup: null,
+		awaitingJoins: false,
+		joinDeadlineAt: null,
+		gone: false,
 		spectator: false,
 		outcome: 'won',
 		winner: 'White',
@@ -136,6 +140,7 @@ function storeState(overrides: Record<string, unknown> = {}) {
 		connect: vi.fn(),
 		dispose: vi.fn(),
 		resign: vi.fn(),
+		abort: vi.fn(),
 		setMoveIndex: vi.fn(),
 		completePromotion: vi.fn(),
 		cancelPromotion: vi.fn(),
@@ -236,6 +241,7 @@ describe('live board — a result read back from the archive (#109)', () => {
 			outcome: 'won',
 			winner: 'Black',
 			rematchStartup: { phase: 'awaiting_joins', joinDeadlineAt: '2026-09-08T20:17:19Z' },
+			awaitingJoins: true,
 		});
 
 		const { getAllByText, queryAllByText } = render(LivePage);
@@ -647,6 +653,9 @@ describe('live board — ordinary HvH rematch flow (issue #105)', () => {
 				phase: 'awaiting_joins',
 				joinDeadlineAt: '2026-09-07T12:00:35Z',
 			},
+			// What the store derives from it (`awaitingJoins` reads either gate, #276).
+			awaitingJoins: true,
+			joinDeadlineAt: '2026-09-07T12:00:35Z',
 		});
 
 		const { getAllByText } = render(LivePage);
@@ -899,6 +908,168 @@ describe('live board — the invitation of a game by link (#256)', () => {
 		await fireEvent.click(getByRole('button', { name: 'Hide the link' }));
 		expect(queryByRole('region', { name: 'Waiting' })).toBeNull();
 		expect(invite.forget).toHaveBeenCalledWith('game-1');
+	});
+});
+
+/*
+ * A game by link that the server holds until the friend has joined (#276, play-api#334). The store
+ * is a plain object here, so these tests set the state the store would hold at each moment: the
+ * fixtures' `startup` objects, and for "Cancel" the server's answer that the click is waiting for.
+ */
+describe('live board — a game by link the server holds (#276)', () => {
+	const LINK = 'https://play.test/live/game-1?seat=friend-token&as=black';
+	const NOW = Date.parse('2026-11-28T12:00:00Z');
+	// 9 minutes 41 seconds from NOW.
+	const DEADLINE = new Date(NOW + 581_000).toISOString();
+	const held = {
+		phase: 'awaiting_joins',
+		joinDeadlineAt: DEADLINE,
+		onDeadline: 'abort',
+		cancellable: true,
+	};
+	const waiting = (overrides: Record<string, unknown> = {}) =>
+		storeState({
+			gameStatus: 'waiting',
+			outcome: null,
+			winner: null,
+			termination: null,
+			authoritativeOver: null,
+			canResign: true,
+			startup: held,
+			awaitingJoins: true,
+			joinDeadlineAt: DEADLINE,
+			...overrides,
+		});
+
+	beforeEach(() => {
+		vi.useFakeTimers({
+			now: NOW,
+			toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+		});
+		invite.link = LINK;
+		invite.forget.mockClear();
+		goto.mockClear();
+		toastStore.error.mockClear();
+	});
+	afterEach(() => {
+		cleanup();
+		vi.useRealTimers();
+		invite.link = null;
+	});
+
+	it('shows the invitation as the waiting state, with the time the friend has left', () => {
+		state.current = waiting();
+		const { getByRole, getByText, queryByText } = render(LivePage);
+		const card = getByRole('region', { name: 'Waiting' });
+		expect(card.textContent).toContain('Invitation · you play White');
+		expect(card.textContent).toContain('Waiting for your friend');
+		expect((getByRole('textbox', { name: 'Link for your friend' }) as HTMLInputElement).value).toBe(
+			LINK,
+		);
+		expect(getByText(/Not joined yet · 9:41 left/)).toBeTruthy();
+		// Not the card of a server that starts the game at once.
+		expect(queryByText(/the clock of the side to move is running/)).toBeNull();
+		expect(queryByText('Hide the link')).toBeNull();
+	});
+
+	it('offers "Cancel this game" instead of a draw and a resignation', () => {
+		state.current = waiting();
+		const { getByRole, queryByRole } = render(LivePage);
+		expect(getByRole('button', { name: 'Cancel this game' })).toBeTruthy();
+		expect(queryByRole('button', { name: 'Resign' })).toBeNull();
+		expect(queryByRole('button', { name: /draw/i })).toBeNull();
+	});
+
+	it('cancels through the server and returns to the setup page only on its answer', async () => {
+		state.current = waiting({
+			authoritativeOver: { result: { Draw: {} }, termination: 'Aborted' },
+		});
+		const { getByRole } = render(LivePage);
+		await fireEvent.click(getByRole('button', { name: 'Cancel this game' }));
+		expect(state.current.abort).toHaveBeenCalledOnce();
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/play?tab=friend', { replaceState: true }),
+		);
+		expect(invite.forget).toHaveBeenCalledWith('game-1');
+	});
+
+	it('stays on the board and says so when the server does not answer', async () => {
+		state.current = waiting();
+		const { getByRole } = render(LivePage);
+		await fireEvent.click(getByRole('button', { name: 'Cancel this game' }));
+		expect(getByRole('button', { name: 'Cancelling…' })).toHaveProperty('disabled', true);
+		await act(async () => {
+			vi.advanceTimersByTime(6000);
+		});
+		expect(goto).not.toHaveBeenCalled();
+		expect(toastStore.error).toHaveBeenCalledWith(
+			'The game could not be cancelled. Check the connection and try again.',
+		);
+		expect(getByRole('button', { name: 'Cancel this game' })).toHaveProperty('disabled', false);
+	});
+
+	it('tells a friend who arrived first that the game starts when the creator is back', () => {
+		invite.link = null;
+		state.current = waiting({ playerColor: 'b' });
+		const { getByRole, queryByRole } = render(LivePage);
+		const card = getByRole('region', { name: 'Waiting' });
+		expect(card.textContent).toContain('Waiting for the other player');
+		expect(card.textContent).toContain('it is cancelled in 9:41');
+		expect(queryByRole('textbox')).toBeNull();
+		expect(getByRole('button', { name: 'Cancel this game' })).toBeTruthy();
+	});
+
+	it('leaves a waiting rematch to its own wording', () => {
+		state.current = waiting({
+			startup: { ...held, onDeadline: 'forfeit_absent', cancellable: false },
+		});
+		const { queryByText, queryByRole } = render(LivePage);
+		expect(queryByText('Waiting for your friend')).toBeNull();
+		expect(queryByRole('button', { name: 'Cancel this game' })).toBeNull();
+	});
+
+	it('lets go of the link once the friend is in and the game has started', () => {
+		state.current = waiting({
+			startup: { ...held, phase: 'active', joinDeadlineAt: null, cancellable: false },
+			awaitingJoins: false,
+			joinDeadlineAt: null,
+			gameStatus: 'playing',
+		});
+		const { queryByText } = render(LivePage);
+		expect(queryByText('Waiting for your friend')).toBeNull();
+		expect(invite.forget).toHaveBeenCalledWith('game-1');
+	});
+
+	it('says that the friend did not join when the time ran out', () => {
+		state.current = waiting({
+			gameStatus: 'over',
+			termination: 'Aborted',
+			authoritativeOver: { result: { Draw: {} }, termination: 'Aborted' },
+		});
+		const { getByText, getByRole } = render(LivePage);
+		expect(getByText('Your friend did not join')).toBeTruthy();
+		expect(getByRole('link', { name: 'Create a new link' }).getAttribute('href')).toBe(
+			'/play?tab=friend',
+		);
+	});
+
+	it('says so when the game is gone, and offers no game controls', () => {
+		state.current = waiting({ gone: true, startup: null, awaitingJoins: false });
+		const { getByRole, queryByRole } = render(LivePage);
+		expect(getByRole('heading', { name: 'This game is no longer available' })).toBeTruthy();
+		expect(getByRole('link', { name: 'Go to Play' }).getAttribute('href')).toBe('/play');
+		expect(queryByRole('button', { name: 'Resign' })).toBeNull();
+		expect(queryByRole('button', { name: 'Cancel this game' })).toBeNull();
+		expect(invite.forget).toHaveBeenCalledWith('game-1');
+	});
+
+	it('keeps the behaviour of #256 on a server without the waiting phase', () => {
+		state.current = waiting({ startup: null, awaitingJoins: false, joinDeadlineAt: null });
+		const { getByRole, queryByRole } = render(LivePage);
+		expect(getByRole('region', { name: 'Waiting' }).textContent).toContain('Invite your friend');
+		expect(getByRole('button', { name: 'Hide the link' })).toBeTruthy();
+		expect(queryByRole('button', { name: 'Cancel this game' })).toBeNull();
+		expect(getByRole('button', { name: 'Resign' })).toBeTruthy();
 	});
 });
 

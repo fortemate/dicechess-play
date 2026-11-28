@@ -5,24 +5,33 @@
 	//
 	// It says what is being waited for and, when there is a link, offers to copy it and, on a
 	// device that has a share sheet, to share it. It does not know whether anybody came: the
-	// page decides when to stop showing it. The one action it carries is the page's way out
-	// ("Close the table", "Hide the link").
+	// page decides when to stop showing it, and may pass a `status` line that says how the wait
+	// stands ("Not joined yet · 9:41 left", #276). The one action it can carry is the page's way
+	// out ("Close the table", "Hide the link"); a game by link that the server holds puts its way
+	// out, "Cancel this game", with the game's other actions instead.
 	//
 	// All text comes from the page, already translated; the labels of copy and share are its own.
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './ui/Button.svelte';
 
 	interface Props {
+		/** A short line above the title ("Invitation · you play White"). */
+		eyebrow?: string;
 		title: string;
 		text: string;
 		/** A link to send. Shown in a field that selects itself, with "Copy link" and "Share". */
 		link?: string;
+		/** A visible label for the link's field; without it the field is named for screen readers only. */
+		linkLabel?: string;
+		/** How the wait stands. Plain text, not a live region: it may carry a countdown that changes
+		 * every second, and the end of the wait is announced by the card that replaces this one. */
+		status?: string;
 		/** The label of the way out, and what it does. */
 		closeLabel?: string;
 		onclose?: () => void;
 	}
 
-	let { title, text, link, closeLabel, onclose }: Props = $props();
+	let { eyebrow, title, text, link, linkLabel, status, closeLabel, onclose }: Props = $props();
 
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -63,18 +72,32 @@
 	class="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-4"
 >
 	<div class="flex flex-col gap-1">
+		{#if eyebrow}
+			<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">{eyebrow}</p>
+		{/if}
 		<h2 class="m-0 text-xl leading-tight font-bold text-content">{title}</h2>
 		<p class="m-0 text-sm text-content-muted">{text}</p>
 	</div>
 
-	{#if link}
+	{#snippet linkField()}
 		<input
 			readonly
 			value={link}
-			aria-label={m.game_waiting_link_label()}
+			aria-label={linkLabel ? undefined : m.game_waiting_link_label()}
 			onfocus={(event) => event.currentTarget.select()}
 			class="min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface-hover px-3 font-mono text-sm text-content focus-visible:focus-ring"
 		/>
+	{/snippet}
+
+	{#if link}
+		{#if linkLabel}
+			<label class="flex flex-col gap-1.5">
+				<span class="text-sm font-semibold text-content">{linkLabel}</span>
+				{@render linkField()}
+			</label>
+		{:else}
+			{@render linkField()}
+		{/if}
 		<div class="flex flex-wrap gap-2">
 			<Button variant="primary" class="flex-1" onclick={copy}>
 				<span aria-live="polite">{copied ? m.game_waiting_copied() : m.game_waiting_copy()}</span>
@@ -83,6 +106,15 @@
 				<Button variant="secondary" class="flex-1" onclick={share}>{m.game_waiting_share()}</Button>
 			{/if}
 		</div>
+	{/if}
+
+	{#if status}
+		<p
+			class="m-0 flex items-start gap-2.5 rounded-control bg-highlight px-3 py-2.5 text-sm text-highlight-content"
+		>
+			<span aria-hidden="true" class="mt-1.5 size-2 shrink-0 rounded-full bg-current"></span>
+			<span>{status}</span>
+		</p>
 	{/if}
 
 	{#if closeLabel && onclose}
