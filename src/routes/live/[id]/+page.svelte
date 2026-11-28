@@ -408,6 +408,13 @@
 			: resolve('/arena/live'),
 	);
 	const OTHERS_ID = 'watch-other-games';
+	// Scrolled to, never navigated to: a fragment in the address changes `page.url`, on which the
+	// connection of this page depends, and a reconnect would reset what the spectator is looking at.
+	function showOthers() {
+		const block = document.getElementById(OTHERS_ID);
+		block?.scrollIntoView({ block: 'start' });
+		block?.querySelector<HTMLElement>('a[href]')?.focus({ preventScroll: true });
+	}
 
 	// "Challenge" beside a bot leads to Play with that bot preselected. Only a spectator gets it:
 	// a player is in a game, and the strip of a game is free of navigation.
@@ -876,7 +883,7 @@
 				onflip={() => (flipped = !flipped)}
 				copied={sharedLink}
 				onshare={shareGame}
-				othersHref="#{OTHERS_ID}"
+				onothers={showOthers}
 			/>
 		{:else}
 			<GameActions

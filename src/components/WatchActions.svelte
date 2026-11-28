@@ -18,11 +18,12 @@
 		/** Whether the link was copied a moment ago. */
 		copied: boolean;
 		onshare: () => void;
-		/** Where the other live games are: the block on this page, or the full list. */
-		othersHref: string;
+		/** Brings the other live games into view. An action of the page, not a link: an address
+		 * with a fragment is a navigation, and the page of a game reconnects on one. */
+		onothers: () => void;
 	}
 
-	let { moves, flipped, onflip, copied, onshare, othersHref }: Props = $props();
+	let { moves, flipped, onflip, copied, onshare, onothers }: Props = $props();
 
 	const WRAP = 'flex-1 px-2 text-center leading-tight whitespace-normal';
 </script>
@@ -43,6 +44,5 @@
 		<span aria-live="polite">{copied ? m.game_watch_copied() : m.game_watch_share()}</span>
 	</Button>
 	<!-- On a wide screen the other games are a block of the rail, in view already. -->
-	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page passes a path it has resolved -->
-	<Button class="{WRAP} md:hidden" href={othersHref}>{m.game_watch_others()}</Button>
+	<Button class="{WRAP} md:hidden" onclick={onothers}>{m.game_watch_others()}</Button>
 </div>

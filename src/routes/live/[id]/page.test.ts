@@ -1033,6 +1033,26 @@ describe('live board — watching', () => {
 		expect(all.getAttribute('href')).toBe('/arena/live');
 	});
 
+	it('brings the other games into view without changing the address', async () => {
+		state.current = watching();
+		goto.mockReset();
+		const scrollIntoView = vi.fn();
+		Element.prototype.scrollIntoView = scrollIntoView;
+		const { getByRole, findByRole } = render(LivePage);
+		const block = await findByRole('region', { name: 'More live games' });
+		await waitFor(() => expect(block.querySelectorAll('li')).toHaveLength(3));
+		// A button, not a link: a fragment in the address would make the page reconnect.
+		const others = getByRole('button', { name: 'Other games' });
+		expect(others.getAttribute('href')).toBeNull();
+		const connects = (state.current.connect as ReturnType<typeof vi.fn>).mock.calls.length;
+		await fireEvent.click(others);
+		expect(scrollIntoView).toHaveBeenCalledOnce();
+		expect(scrollIntoView.mock.instances[0]).toBe(block);
+		expect(document.activeElement).toBe(block.querySelector('a'));
+		expect(goto).not.toHaveBeenCalled();
+		expect((state.current.connect as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(connects);
+	});
+
 	it('at the end names the winner and offers another game to watch', async () => {
 		state.current = watching({
 			gameStatus: 'over',
