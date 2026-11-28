@@ -71,7 +71,7 @@
 	{@const you = { name: m.games_replay_you(), bot: false }}
 	{@const bot = { name: opponent, bot: true }}
 	{@const reason = endReasonLabel(game.end_reason)}
-	{@const turns = turnCount(blocks)}
+	{@const turns = (reconstructed?.maxMoveIndex ?? 0) > 0 ? turnCount(blocks) : 0}
 	<ReplayView
 		backHref={resolve('/games')}
 		backLabel={m.games_replay_back()}

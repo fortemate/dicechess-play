@@ -82,6 +82,23 @@ describe('game page — a game saved on the device', () => {
 		expect(view.container.querySelector('dl')?.textContent).toContain('No clock');
 	});
 
+	it('gives the length in turns, and none for a game without recorded moves', async () => {
+		const played = render(GamePage);
+		await played.findByRole('heading', { level: 2 });
+		expect(played.container.querySelector('dl')?.textContent).toContain('Length');
+		cleanup();
+
+		// An empty history still has its starting position, which is not a turn.
+		history.reconstructHistoryMap.mockReturnValue({
+			historyMap: { '0': state('start') },
+			maxMoveIndex: 0,
+		});
+		const empty = render(GamePage);
+		await empty.findByRole('heading', { level: 2 });
+		expect(empty.container.querySelector('dl')?.textContent).not.toContain('Length');
+		expect(empty.getByText('No moves were recorded for this game.')).toBeTruthy();
+	});
+
 	it('has no rating, no fairness card and nothing to share, and says where the game lives', async () => {
 		const view = render(GamePage);
 
