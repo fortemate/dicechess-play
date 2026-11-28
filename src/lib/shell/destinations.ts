@@ -39,6 +39,7 @@ export const ROUTES: Record<string, RouteInfo> = {
 	'/': { destination: null, title: m.nav_title_home },
 	'/arena': { destination: 'arena', title: m.nav_title_arena },
 	'/arena/live': { destination: 'arena', title: m.nav_title_arena_live },
+	'/arena/finished': { destination: 'arena', title: m.nav_title_arena_finished },
 	'/play': { destination: 'play', title: m.nav_title_play },
 	'/practice': { destination: 'play', title: m.nav_title_practice },
 	'/live/[id]': { destination: 'play', title: m.nav_title_live_game },

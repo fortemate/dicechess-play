@@ -98,8 +98,12 @@ describe('/arena/live', () => {
 		const links = [
 			...view.getByRole('navigation', { name: 'Arena sections' }).querySelectorAll('a'),
 		];
-		expect(links.map((a) => a.getAttribute('href'))).toEqual(['/arena', '/arena/live']);
-		expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
+		expect(links.map((a) => a.getAttribute('href'))).toEqual([
+			'/arena',
+			'/arena/live',
+			'/arena/finished',
+		]);
+		expect(links.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page', null]);
 		expect(links[1].textContent?.replace(/\s+/g, ' ')).toContain('Live games 70');
 		expect(view.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 	});

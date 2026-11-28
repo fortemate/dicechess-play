@@ -66,8 +66,12 @@ describe('/arena', () => {
 		feed.total = 100;
 		const { getByRole } = render(Page);
 		const links = [...getByRole('navigation', { name: 'Arena sections' }).querySelectorAll('a')];
-		expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
-		expect(links.map((link) => link.getAttribute('href'))).toEqual(['/arena', '/arena/live']);
+		expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null, null]);
+		expect(links.map((link) => link.getAttribute('href'))).toEqual([
+			'/arena',
+			'/arena/live',
+			'/arena/finished',
+		]);
 		expect(links[1].textContent?.replace(/\s+/g, ' ')).toContain('Live games 100');
 	});
 
