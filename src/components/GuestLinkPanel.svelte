@@ -1,5 +1,4 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
 	// Linking anonymous history to an account (#236, ADR-0017).
 	//
 	// Nothing is rewritten by this: `game_results` keeps the `guest:` ids the games were played under,
@@ -16,6 +15,8 @@
 	import { authStore } from '#lib/authStore.svelte.js';
 	import { toastStore } from '#lib/toastStore.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from './ui/Button.svelte';
+	import Card from './ui/Card.svelte';
 	import { getGuestUuid } from '#lib/ingest/guestIdentity.js';
 	import { myOpponentsStore } from '#lib/stores/playerOpponentsStore.svelte.js';
 
@@ -48,7 +49,7 @@
 				break;
 			case 'claimed-by-another':
 				// Final. One guest identity, one account, forever — a retry cannot succeed.
-				terminalError = 'That anonymous identity already belongs to another account.';
+				terminalError = m.profile_account_link_claimed();
 				break;
 			case 'invalid':
 				terminalError = result.reason;
@@ -64,74 +65,66 @@
 </script>
 
 {#if authStore.status === 'signed-in'}
-	<div class="flex flex-col gap-3">
-		<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">Anonymous history</h3>
-		<p class="text-sm text-content-muted">
-			Games you played before signing in stay under their anonymous identity. Linking one adds those
-			games to your own history — it does not make them public, and it cannot be undone.
-		</p>
-
-		<div class="flex flex-col gap-4 rounded-2xl border border-border bg-surface/60 p-5">
-			{#if !authStore.guestsLoaded}
-				<div class="h-5 animate-pulse rounded bg-surface-hover/60"></div>
-			{:else if authStore.guests.length === 0}
-				<p class="text-sm text-content-muted">No anonymous identities linked yet.</p>
-			{:else}
-				<ul class="flex flex-col gap-1.5">
-					{#each authStore.guests as guest (guest)}
-						<li class="flex items-center gap-2">
-							<code
-								class="min-w-0 flex-1 truncate rounded-lg border border-border bg-background/50 px-3 py-1.5 font-mono text-xs text-content"
-								title={guest}
-							>
-								guest:{guest}
-							</code>
-							{#if guest === currentGuest}
-								<span class="shrink-0 text-xs font-bold text-content-muted">this browser</span>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-
-			{#if terminalError}
-				<p class="text-xs text-danger" role="alert">{terminalError}</p>
-			{:else if authStore.guestsLoaded && !authStore.currentGuestLinked}
-				{#if confirming}
-					<div class="flex flex-col gap-2 border-t border-border pt-4">
-						<p class="text-xs text-danger">
-							This links this browser’s anonymous games to your account permanently. An anonymous
-							identity can belong to only one account.
-						</p>
-						<div class="flex gap-2">
-							<button
-								type="button"
-								onclick={() => void link()}
-								disabled={linking}
-								class="rounded-lg border border-primary/30 bg-primary/15 px-4 py-2 text-sm font-bold text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
-							>
-								{linking ? 'Linking' : 'Yes, link it'}
-							</button>
-							<button
-								type="button"
-								bind:this={cancelButton}
-								onclick={() => (confirming = false)}
-								class="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-bold text-content-muted transition-colors hover:text-content"
-							>
-								Cancel
-							</button>
-						</div>
-					</div>
-				{:else}
-					<button
-						type="button"
-						onclick={() => (confirming = true)}
-						class="w-fit border-t-0 text-sm text-content-muted underline transition-colors hover:text-content"
-					>
-						Link this browser’s games to my account
-					</button>
-				{/if}
-			{/if}
+	<Card as="section" padding="lg" aria-labelledby="account-link" class="flex flex-col gap-3">
+		<div>
+			<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+				{m.profile_account_link()}
+			</p>
+			<h2 id="account-link" class="m-0 text-lg font-bold text-content mt-1">
+				{m.profile_account_link_title()}
+			</h2>
 		</div>
-	</div>
+		<p class="m-0 text-content-muted">{m.profile_account_link_text()}</p>
+
+		{#if !authStore.guestsLoaded}
+			<div class="h-11 animate-pulse rounded-control bg-surface-hover"></div>
+		{:else if authStore.guests.length === 0}
+			<p class="m-0 text-content-muted">{m.profile_account_link_none()}</p>
+		{:else}
+			<ul class="m-0 flex list-none flex-col gap-2 p-0">
+				{#each authStore.guests as guest (guest)}
+					<li class="flex items-center gap-2">
+						<code
+							class="min-w-0 flex-1 truncate rounded-control border border-border bg-surface-hover px-3 py-2.5 font-mono text-sm text-content"
+							title={guest}
+						>
+							guest:{guest}
+						</code>
+						{#if guest === currentGuest}
+							<span class="shrink-0 text-sm font-bold text-content-muted">
+								{m.profile_account_link_this_browser()}
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		{#if terminalError}
+			<p class="m-0 text-sm text-danger" role="alert">{terminalError}</p>
+		{:else if authStore.guestsLoaded && !authStore.currentGuestLinked}
+			{#if confirming}
+				<div class="flex flex-col gap-3 border-t border-border pt-4">
+					<p class="m-0 text-sm text-danger">{m.profile_account_link_warning()}</p>
+					<div class="flex flex-wrap gap-2.5">
+						<Button variant="primary" onclick={() => void link()} disabled={linking}>
+							{linking ? m.profile_account_link_busy() : m.profile_account_link_confirm()}
+						</Button>
+						<button
+							type="button"
+							bind:this={cancelButton}
+							onclick={() => (confirming = false)}
+							class="min-h-11 cursor-pointer rounded-control border border-border-strong bg-transparent px-4 text-sm font-bold text-content hover:bg-surface-hover focus-visible:focus-ring"
+						>
+							{m.profile_account_cancel()}
+						</button>
+					</div>
+				</div>
+			{:else}
+				<Button class="self-start" onclick={() => (confirming = true)}>
+					{m.profile_account_link_action()}
+				</Button>
+			{/if}
+		{/if}
+	</Card>
 {/if}

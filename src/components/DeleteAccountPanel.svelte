@@ -1,5 +1,4 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
 	// Self-service account deletion (#237, ADR-0017) — the only irreversible action on this page.
 	//
 	// play-api requires the body to echo the account's own nickname. That is NOT CSRF protection
@@ -14,6 +13,8 @@
 	import { authStore } from '#lib/authStore.svelte.js';
 	import { toastStore } from '#lib/toastStore.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from './ui/Button.svelte';
+	import Card from './ui/Card.svelte';
 
 	let open = $state(false);
 	let confirmInput = $state('');
@@ -58,68 +59,61 @@
 				toastStore.error(m.profile_toast_signed_out());
 				break;
 			case 'unavailable':
-				error = 'Could not reach the server. Try again.';
+				error = m.profile_toast_server_unreachable();
 				break;
 		}
 	}
 </script>
 
 {#if authStore.status === 'signed-in'}
-	<div class="flex flex-col gap-3">
-		<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">Delete account</h3>
+	<Card as="section" padding="lg" aria-labelledby="account-delete" class="flex flex-col gap-3">
+		<div>
+			<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+				{m.profile_account_start_over()}
+			</p>
+			<h2 id="account-delete" class="m-0 text-lg font-bold text-content mt-1">
+				{m.profile_account_delete_title()}
+			</h2>
+		</div>
+		<p class="m-0 text-content-muted">{m.profile_account_delete_text()}</p>
 
 		{#if open}
-			<div class="flex flex-col gap-3 rounded-2xl border border-danger/30 bg-danger/10 p-5">
-				<p class="text-sm text-content">
-					This cannot be undone. Your past games stay in the record but stop being attributed to
-					anyone, your nickname becomes free for someone else, and your rating is gone. Signing in
-					again with the same Google account creates a brand-new account.
-				</p>
-				<label for="delete-confirm" class="text-xs font-bold text-content-muted">
-					Type <span class="font-mono text-content">{authStore.nickname}</span> to confirm
-				</label>
-				<form
-					onsubmit={(e) => {
-						e.preventDefault();
-						void remove();
-					}}
-					class="flex items-center gap-2"
-				>
-					<input
-						id="delete-confirm"
-						bind:value={confirmInput}
-						spellcheck="false"
-						autocomplete="off"
-						class="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm text-content outline-none transition-colors focus:border-danger"
-					/>
-					<button
-						type="submit"
-						disabled={!matches || deleting}
-						class="shrink-0 rounded-lg border border-danger/30 bg-danger/10 px-4 py-2 text-sm font-bold text-danger transition-colors hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-30"
-					>
-						{deleting ? 'Deleting' : 'Delete my account'}
-					</button>
-					<button
-						type="button"
-						bind:this={cancelButton}
-						onclick={close}
-						class="shrink-0 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-bold text-content-muted transition-colors hover:text-content"
-					>
-						Cancel
-					</button>
-				</form>
-				{#if error}
-					<p class="text-xs text-danger" role="alert">{error}</p>
-				{/if}
-			</div>
-		{:else}
-			<button
-				type="button"
-				onclick={() => (open = true)}
-				class="w-fit text-sm text-content-muted underline transition-colors hover:text-danger"
+			<label for="delete-confirm" class="text-sm font-bold text-content">
+				{m.profile_account_delete_type({ nickname: authStore.nickname ?? '' })}
+			</label>
+			<form
+				onsubmit={(e) => {
+					e.preventDefault();
+					void remove();
+				}}
+				class="flex flex-wrap items-center gap-2.5"
 			>
-				Delete my account
-			</button>
+				<input
+					id="delete-confirm"
+					bind:value={confirmInput}
+					spellcheck="false"
+					autocomplete="off"
+					class="min-h-11 min-w-40 flex-1 rounded-control border border-border-strong bg-surface px-3 font-mono text-content focus-visible:focus-ring"
+				/>
+				<Button type="submit" variant="danger" filled disabled={!matches || deleting}>
+					{deleting ? m.profile_account_delete_busy() : m.profile_account_delete_action()}
+				</Button>
+				<button
+					type="button"
+					bind:this={cancelButton}
+					onclick={close}
+					class="min-h-11 cursor-pointer rounded-control border border-border-strong bg-transparent px-4 text-sm font-bold text-content hover:bg-surface-hover focus-visible:focus-ring"
+				>
+					{m.profile_account_cancel()}
+				</button>
+			</form>
+			{#if error}
+				<p class="m-0 text-sm text-danger" role="alert">{error}</p>
+			{/if}
+		{:else}
+			<Button variant="danger" class="self-start" onclick={() => (open = true)}>
+				{m.profile_account_delete_action()}
+			</Button>
 		{/if}
-	</div>
+	</Card>
 {/if}

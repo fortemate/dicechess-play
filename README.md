@@ -141,7 +141,8 @@ src/
 │   ├── bots/[team]/[name]/    a bot's public profile: one template shared with players/[nickname]
 │   │                          (#152, #262)
 │   ├── players/[nickname]/    a person's public profile, the same template (#207, #262)
-│   └── me/                    guest profile + restore code; W-D-L on this device + in the lobby
+│   └── me/                    the account page (#301): identity, player code, appearance, the
+│       │                      online record and the record of this device, starting over
 │       ├── bots/              signed-in author's owned-bot surface: claim with one-time Bearer
 │       │                      token, ladder/catalog/capacity, rotate token, release (#242)
 │       └── admin/bots/        administrator-only full registry: searchable inventory table, filter
@@ -173,7 +174,7 @@ src/
 │   ├── WatchActions · WatchOtherGames  the watching view of a live game (#263): flip, share, other games
 │   ├── GamesFilterBar · WdlBar · WdlCounts   the filters of My games (#302) and the win-draw-loss marks
 │   ├── Profile · ProfileView  the one public profile of a bot or a person (#262): the reader and the template
-│   │                     WdlSummaryCard · MiniBoard · GameSetupPanel
+│   │                     RecordTiles · MiniBoard · GameSetupPanel
 │   │                     ToastContainer
 │   ├── AdminBotsFilterBar · AdminBotsInventory · AdminBotDetailDrawer — /me/admin/bots
 │   │                          inventory, pure filter bar, and action drawer (#47)
