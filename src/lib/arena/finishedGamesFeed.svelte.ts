@@ -33,8 +33,10 @@ export class FinishedGamesFeed {
 
 	#filters: FinishedFilters | null = null;
 	/** How many games the server has been asked for so far: the offset of the next page. It is
-	 * counted in requests, not in rows on screen, because a repeated game is shown once. */
-	#asked = 0;
+	 * counted in requests, not in rows on screen, because a repeated game is shown once. It is
+	 * state, not a plain field: `hasMore` reads it, and the page must see the listing end even
+	 * when nothing else changes (an empty page, or one that only repeats games). */
+	#asked = $state(0);
 	#request = 0;
 
 	/** Whether the server has games beyond the ones asked for. */
