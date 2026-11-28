@@ -2,7 +2,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import { getPieceFromFen, buildDfen, getDieValue } from '../../utils/fenUtils';
 import type { DieState } from '../playWithBot/playWithBotDice.svelte';
 import { LiveClient, randomClientSeed, type ConnStatus } from './liveClient';
-import { wsUrl, getMoves, getRulesVersion } from './liveApi';
+import { wsUrl, getMoves, getRulesVersion, liveGameExists } from './liveApi';
 import { bundledRulesVersion } from './rulesVersion';
 import { getGuestUuid } from '../ingest/guestIdentity';
 import { splitDfen, stripDfen } from './dfenUtils';
@@ -22,6 +22,7 @@ import type {
 	MayOfferDrawBy,
 	Termination,
 	PublicRematchStartup,
+	PublicStartup,
 } from './liveTypes';
 import { walkMoveTree, type MoveTree } from '../moveTreeWalker';
 import { logger } from '../utils/logger';
@@ -113,6 +114,17 @@ export class LiveGameStore {
 	authoritativeOver = $state<Over | null>(null);
 	/** Rematch startup phase gate (awaiting_joins, active, aborted) if this game is a rematch. */
 	rematchStartup = $state<PublicRematchStartup | null>(null);
+	/**
+	 * The general join gate (play-api#334): a game by link that waits for its friend, or a rematch
+	 * successor. Null on every other game and on a server that predates the gate.
+	 */
+	startup = $state<PublicStartup | null>(null);
+	/**
+	 * The game is gone: the server knows no live game with this id and the archive has none either.
+	 * That is what is left of a game by link that was cancelled, or whose friend never joined
+	 * (#276): such a game ends Aborted, is evicted and is never archived. The socket stops retrying.
+	 */
+	gone = $state(false);
 
 	// ── Draw offers (play-api #327, this repo #253) ─────────────────────────
 	drawOffer = $state<DrawOffer | null>(null);
@@ -426,6 +438,8 @@ export class LiveGameStore {
 		this.pendingOver = null;
 		this.authoritativeOver = null;
 		this.rematchStartup = null;
+		this.startup = null;
+		this.gone = false;
 		this.pendingPromotion = null;
 		this.pendingMoves = [];
 		this.turnTree = null;
@@ -477,6 +491,15 @@ export class LiveGameStore {
 		this.client?.send({ Resign: {} });
 	}
 
+	/**
+	 * Cancel a game that still waits for both seats (play-api#334). The server answers with
+	 * `GameEnded` (Aborted) when it accepts, and with nothing when the game has meanwhile started —
+	 * the activation snapshot is then the answer. Ignored here unless the server says it may.
+	 */
+	abort(): void {
+		if (this.startup?.cancellable && this.awaitingJoins) this.client?.send({ Abort: {} });
+	}
+
 	toggleArmDrawOffer(): void {
 		this.setArmDrawOffer(!this.isDrawOfferArmed);
 	}
@@ -521,6 +544,10 @@ export class LiveGameStore {
 		this.drawOfferedBy = null;
 		if (this.rematchStartup?.phase === 'awaiting_joins') {
 			this.rematchStartup = { phase: 'active' };
+		}
+		// A roll means both seats are in: whatever gate held the game has opened.
+		if (this.startup?.phase === 'awaiting_joins') {
+			this.startup = { ...this.startup, phase: 'active', joinDeadlineAt: null, cancellable: false };
 		}
 		const { fen6, dice } = splitDfen(payload.dfen);
 		const color: 'w' | 'b' = payload.seat === 'White' ? 'w' : 'b';
@@ -656,6 +683,17 @@ export class LiveGameStore {
 		}
 	}
 
+	/** Whether the game still waits for a seat to join, by either gate (rematch or game by link). */
+	get awaitingJoins(): boolean {
+		return (this.startup ?? this.rematchStartup)?.phase === 'awaiting_joins';
+	}
+
+	/** When the wait ends, while it lasts: an ISO instant from the server. */
+	get joinDeadlineAt(): string | null {
+		if (!this.awaitingJoins) return null;
+		return (this.startup ?? this.rematchStartup)?.joinDeadlineAt ?? null;
+	}
+
 	/** The credits line for a staked game's end ("+10 credits"); null for classic games or while playing. */
 	get settlement(): string | null {
 		if (this.gameStatus !== 'over' || this.over === null) return null;
@@ -668,6 +706,7 @@ export class LiveGameStore {
 		this.ratingDomain = state.ratingDomain;
 		this.doubling = state.doubling ?? null;
 		this.rematchStartup = state.rematchStartup ?? null;
+		this.startup = state.startup ?? null;
 		this.drawOffer = state.drawOffer ?? null;
 		this.mayOfferDraw = state.mayOfferDraw ?? null;
 		this.mayOfferDrawBy = state.mayOfferDrawBy ?? null;
@@ -706,8 +745,7 @@ export class LiveGameStore {
 		this.presentedIndex = this.maxMoveIndex;
 
 		const clockTicking =
-			(state.dicePending || Boolean(state.drawOffer?.pending)) &&
-			this.rematchStartup?.phase !== 'awaiting_joins';
+			(state.dicePending || Boolean(state.drawOffer?.pending)) && !this.awaitingJoins;
 		this.setClocks(state.clocks, clockTicking ? state.activeSeat : null);
 	}
 
@@ -898,12 +936,28 @@ export class LiveGameStore {
 	 * predating the archive) and on a transport failure, both of which leave the socket retrying.
 	 */
 	private async probeArchive(epoch: number): Promise<void> {
-		if (this.isOver() || this.archiveProbeInFlight || this.gameId === '') return;
+		if (this.isOver() || this.gone || this.archiveProbeInFlight || this.gameId === '') return;
 		this.archiveProbeInFlight = true;
 		try {
-			const history = await fetchGameHistory(this.gameId);
+			let history = await fetchGameHistory(this.gameId);
 			// Re-check after the await: the live path may have ended the game while this was in flight.
-			if (history === null || epoch !== this.epoch || this.isOver()) return;
+			if (epoch !== this.epoch || this.isOver()) return;
+			if (history === null) {
+				// No archive: an ordinary live game whose socket dropped, or a game that is gone (#276).
+				// Only the second answers 404 for its live state too.
+				const live = await liveGameExists(this.gameId);
+				if (live !== false || epoch !== this.epoch || this.isOver()) return;
+				// The two reads are not one moment: a game that ended between them was evicted after
+				// the archive said 404, and its row is there by now. Ask the archive once more before
+				// calling the game gone; a failed read throws and leaves the socket retrying.
+				history = await fetchGameHistory(this.gameId);
+				if (epoch !== this.epoch || this.isOver()) return;
+				if (history === null) {
+					this.gone = true;
+					this.client?.close();
+					return;
+				}
+			}
 			const finished = finishedFromHistory(history);
 			this.players = history.players;
 			this.rated = history.rated;

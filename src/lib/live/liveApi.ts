@@ -15,15 +15,22 @@ export function isLiveEnabled(): boolean {
 
 /**
  * Create a game; returns the game id, the dice commitment, and a join token per seat. A `timeControl`
- * is sent only when given — omitting it lets the server default to Unlimited.
+ * is sent only when given — omitting it lets the server default to Unlimited. `awaitJoins` asks for a
+ * game by link that waits for both seats before its first roll (play-api#334); the response's
+ * `startup` says whether the server granted it.
  */
 export async function createGame(
 	white: string,
 	black: string,
 	timeControl?: TimeControl | null,
+	awaitJoins = false,
 ): Promise<CreateGameResponse> {
-	const body: { white: string; black: string; timeControl?: TimeControl } = { white, black };
+	const body: { white: string; black: string; timeControl?: TimeControl; awaitJoins?: boolean } = {
+		white,
+		black,
+	};
 	if (timeControl) body.timeControl = timeControl;
+	if (awaitJoins) body.awaitJoins = true;
 	const res = await fetch(`${apiBase()}/games`, {
 		method: 'POST',
 		// `credentials: 'include'` because #235 made this path session-aware: the session WINS and the body's
@@ -43,6 +50,23 @@ export async function getState(id: string): Promise<PublicGameState> {
 	const res = await fetch(`${apiBase()}/games/${id}`);
 	if (!res.ok) throw new Error(`getState failed: ${res.status}`);
 	return (await res.json()) as PublicGameState;
+}
+
+/**
+ * Whether the server still knows a live game with this id: `true` (200), `false` (404) or `null` when
+ * the answer says neither (a transport failure, a 5xx). A cancelled or expired game by link is evicted
+ * and never archived, so a 404 here together with a 404 from the archive means the game is gone.
+ */
+export async function liveGameExists(id: string): Promise<boolean | null> {
+	try {
+		// Bounded like `getMoves`: the store waits on this before it may probe again, so a request
+		// that hangs must not hold every later probe back.
+		const res = await fetch(`${apiBase()}/games/${id}`, { signal: AbortSignal.timeout(5000) });
+		if (res.ok) return true;
+		return res.status === 404 ? false : null;
+	} catch {
+		return null;
+	}
 }
 
 /** Fetch the current roll's authoritative tree, bounding each fallback attempt to five seconds. */

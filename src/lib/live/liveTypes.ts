@@ -116,7 +116,13 @@ export interface PublicGameState {
 	// Present (never null) on a staked game, absent or null on a classic one — treat both alike.
 	doubling?: Doubling | null;
 	// Rematch startup phase gate (play-api ADR 007 / #128): awaiting joins, active, or aborted.
+	// Deprecated in favour of `startup`, which a rematch successor sends next to it.
 	rematchStartup?: PublicRematchStartup | null;
+	// The join gate of a game that waits for both seats before its first roll (play-api#334): a game
+	// by link created with `awaitJoins`, or a rematch successor. Absent on every other game, and on a
+	// server that predates the gate. Names no seat and no connection: on the board of a seat that is
+	// itself connected, `awaiting_joins` already means that the other player has not joined.
+	startup?: PublicStartup | null;
 	// Legal turn prefix tree for the pending roll (play-api #279). null when elided above 1000 paths.
 	legalMoves?: MoveTree | null;
 }
@@ -133,6 +139,20 @@ export type PublicRematchStartupPhase = 'awaiting_joins' | 'active' | 'aborted';
 export interface PublicRematchStartup {
 	phase: PublicRematchStartupPhase;
 	joinDeadlineAt?: string | null;
+}
+
+// What a join gate does when its deadline passes: `abort` ends the game Aborted whoever is connected
+// (a game by link); `forfeit_absent` makes a seat that is not connected lose (a rematch successor).
+export type JoinDeadlinePolicy = 'abort' | 'forfeit_absent';
+
+// play-api#334, `contracts/startup-v1.json` (copied to fixtures/startup/). `joinDeadlineAt` is
+// present only while the phase is `awaiting_joins`; `cancellable` says whether a seated player may
+// send `Abort` now.
+export interface PublicStartup {
+	phase: PublicRematchStartupPhase;
+	joinDeadlineAt?: string | null;
+	onDeadline: JoinDeadlinePolicy;
+	cancellable: boolean;
 }
 
 // One completed turn, replayed to a (re)joining client in a Snapshot so its move history starts at
@@ -204,7 +224,10 @@ export type ClientCommand =
 	| { RespondDraw: { accept: boolean } }
 	| { ArmDrawOffer: { armed: boolean } }
 	| { SubmitSeed: { seed: string } } // post-commit dice entropy, sent on join (see Provably-Fair Dice)
-	| { Resign: Record<string, never> };
+	| { Resign: Record<string, never> }
+	// Cancel a game that is still waiting for both seats (play-api#334). Send it only while
+	// `startup.cancellable` is true: in every other state the server refuses it without a frame.
+	| { Abort: Record<string, never> };
 
 export interface SeatToken {
 	seat: Seat;
@@ -215,6 +238,9 @@ export interface CreateGameResponse {
 	gameId: string;
 	commit: string;
 	tokens: SeatToken[];
+	// Present only when the game waits for both seats (play-api#334). A server that predates the gate
+	// ignores `awaitJoins` and answers without it: the game has then started at once.
+	startup?: PublicStartup | null;
 }
 
 // ── Lobby / open seeks (mirror the play-api lobby DTOs) ───────────────────────

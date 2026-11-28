@@ -41,6 +41,9 @@ vi.mock('./liveApi', async (importOriginal) => {
 		...actual,
 		getMoves: vi.fn(),
 		getRulesVersion: vi.fn().mockResolvedValue(null),
+		// The games of this suite are live: no request may reach a server a local `.env.local`
+		// happens to point at, which would rightly call an unknown game gone (#276).
+		liveGameExists: vi.fn().mockResolvedValue(true),
 	};
 });
 
@@ -1676,6 +1679,76 @@ describe('LiveGameStore stake doubling (#75)', () => {
 
 		await vi.advanceTimersByTimeAsync(600); // spin finishes
 		expect(live.tickingClockSeat).toBe('White');
+	});
+
+	// play-api#334's own fixtures (`contracts/startup-v1.json`, copied to fixtures/startup/), so the
+	// store is tested against the shapes the server's codecs are tested against (#276).
+	const startupFixtures = JSON.parse(
+		readFileSync(path.join(process.cwd(), 'src/lib/live/fixtures/startup/startup-v1.json'), 'utf8'),
+	);
+	const waitingSnapshot = (startup: unknown) =>
+		snapshot({
+			startup: startup as PublicGameState['startup'],
+			clocks: { white: 300000, black: 300000 },
+			dicePending: false,
+			legalMoves: null,
+		});
+	const abortFrames = () => MockWebSocket.last!.sent.filter((frame) => frame.includes('"Abort"'));
+
+	it('holds the clocks of a game by link that waits, and reads its deadline', () => {
+		deliver(waitingSnapshot(startupFixtures.invitationAwaiting));
+
+		expect(live.startup).toEqual(startupFixtures.invitationAwaiting);
+		expect(live.awaitingJoins).toBe(true);
+		expect(live.joinDeadlineAt).toBe(startupFixtures.invitationAwaiting.joinDeadlineAt);
+		expect(live.tickingClockSeat).toBeNull();
+	});
+
+	it('sends Abort only while the server says the game may be cancelled', () => {
+		live.abort(); // no gate known yet
+		expect(abortFrames()).toHaveLength(0);
+
+		deliver(waitingSnapshot(startupFixtures.invitationAwaiting));
+		live.abort();
+		expect(abortFrames().map((frame) => JSON.parse(frame))).toEqual([startupFixtures.abortCommand]);
+
+		deliver(waitingSnapshot(startupFixtures.invitationActive));
+		live.abort();
+		expect(abortFrames()).toHaveLength(1);
+	});
+
+	it('opens the gate on the first roll, when both seats are in', () => {
+		deliver(waitingSnapshot(startupFixtures.invitationAwaiting));
+		deliver({
+			DiceRolled: {
+				v: 2,
+				seat: 'White',
+				dice: [1, 2, 3],
+				dfen: `${START_FEN} 123`,
+				clocks: { white: 300000, black: 300000 },
+			},
+		});
+
+		expect(live.awaitingJoins).toBe(false);
+		expect(live.joinDeadlineAt).toBeNull();
+		expect(live.startup).toMatchObject({ phase: 'active', cancellable: false });
+	});
+
+	it('reads a waiting rematch through either of its fields', () => {
+		deliver(waitingSnapshot(startupFixtures.rematchAwaiting));
+		expect(live.awaitingJoins).toBe(true);
+		expect(live.joinDeadlineAt).toBe(startupFixtures.rematchAwaiting.joinDeadlineAt);
+
+		deliver(
+			snapshot({
+				rematchStartup: { phase: 'awaiting_joins', joinDeadlineAt: '2026-09-07T12:00:35Z' },
+				dicePending: false,
+				legalMoves: null,
+			}),
+		);
+		expect(live.startup).toBeNull();
+		expect(live.awaitingJoins).toBe(true);
+		expect(live.joinDeadlineAt).toBe('2026-09-07T12:00:35Z');
 	});
 });
 

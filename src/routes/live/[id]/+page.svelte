@@ -134,6 +134,7 @@
 	const isActiveSeat = (seat: Seat): boolean =>
 		live.gameStatus !== 'over' &&
 		live.gameStatus !== 'connecting' &&
+		!live.awaitingJoins &&
 		(seat === 'White') === (live.activeColor === 'w');
 
 	// One unmistakable your-move cue: a persistent line by the dice panel + a title marker.
@@ -147,7 +148,7 @@
 	);
 	const turnLine = $derived.by(() => {
 		if (live.gameStatus === 'over' || live.gameStatus === 'connecting') return null;
-		if (live.rematchStartup?.phase === 'awaiting_joins') {
+		if (live.awaitingJoins) {
 			return awaitingOpponentText;
 		}
 		if (live.spectator)
@@ -303,8 +304,8 @@
 
 	let joinCountdown = $state<number>(0);
 	$effect(() => {
-		const deadlineStr = live.rematchStartup?.joinDeadlineAt;
-		if (!deadlineStr || live.rematchStartup?.phase !== 'awaiting_joins') {
+		const deadlineStr = live.joinDeadlineAt;
+		if (!deadlineStr) {
 			joinCountdown = 0;
 			return;
 		}
@@ -321,6 +322,12 @@
 		joinCountdown > 0
 			? m.game_live_awaiting_opponent_countdown({ seconds: joinCountdown })
 			: m.game_live_awaiting_opponent(),
+	);
+	// The same countdown as minutes and seconds ("9:41"), for the ten minutes a friend has to join.
+	const joinLeft = $derived(
+		joinCountdown > 0
+			? `${Math.floor(joinCountdown / 60)}:${String(joinCountdown % 60).padStart(2, '0')}`
+			: null,
 	);
 
 	// The finished game's public replay (#216). Available to spectators too — the replay wire is
@@ -473,7 +480,7 @@
 		// Only while the game is still open: a rematch that aborts on the first-join gate is evicted
 		// with this phase still on record, and the seat that DID join must be told it won rather than
 		// left waiting for an opponent who can no longer come (#109).
-		if (live.gameStatus !== 'over' && live.rematchStartup?.phase === 'awaiting_joins') {
+		if (live.gameStatus !== 'over' && live.awaitingJoins) {
 			return awaitingOpponentText;
 		}
 		switch (live.gameStatus) {
@@ -502,8 +509,9 @@
 	// Skipped for the very first connect: TurnCard's "Connecting…" empty-state already covers it,
 	// and the badge would be redundant before there's anything else on screen.
 	const connectionBadge = $derived.by(() => {
-		if (live.gameStatus === 'over') return null;
-		if (live.rematchStartup?.phase === 'awaiting_joins') {
+		if (live.gameStatus === 'over' || live.gone) return null;
+		// A game by link that waits says so in its own card; a waiting rematch says it here.
+		if (live.awaitingJoins && !waitingForJoin) {
 			return m.game_live_badge_awaiting();
 		}
 		if (live.connection === 'closed') return m.game_live_badge_disconnected();
@@ -610,12 +618,31 @@
 
 	$effect(() => () => clearTimeout(resignTimeout));
 
-	// The link to send, when this tab created the game by link (#256). The page cannot know
-	// whether the friend has opened it: the server reports no presence. What it can see is the
-	// friend's first move, and from then on the link has done its job. Until then the creator can
-	// hide it. A finished game and a spectator never show it.
-	let inviteHidden = $state(false);
+	// The link to send, when this tab created the game by link (#256).
 	const storedInvite = $derived(page.params.id ? recallFriendInvite(page.params.id) : null);
+	// Where a game by link is set up, and where a cancelled one returns its creator.
+	const friendSetupHref = `${resolve('/play')}?tab=friend`;
+
+	// A game by link the server holds until the friend has joined (#276, play-api#334): its
+	// startup gate aborts at the deadline. While it waits there are no dice and no running clock,
+	// only the invitation, how long the friend still has, and "Cancel this game". A rematch's gate
+	// (`forfeit_absent`) keeps its own wording.
+	const heldByLink = $derived(!live.spectator && live.startup?.onDeadline === 'abort');
+	const waitingForJoin = $derived(
+		heldByLink && live.awaitingJoins && live.gameStatus !== 'over' && !live.gone,
+	);
+	const waitingInvite = $derived(waitingForJoin ? storedInvite : null);
+	// Once the friend is in, the link has done its job.
+	$effect(() => {
+		if (heldByLink && live.startup?.phase === 'active' && page.params.id)
+			forgetFriendInvite(page.params.id);
+	});
+
+	// A server without that gate starts the game a few seconds after it is created (#256): the
+	// card then says so and stays until the friend's first move, or until the creator hides it.
+	// The page cannot know whether the friend has opened the link: that server reports no
+	// presence. A finished game and a spectator never show it.
+	let inviteHidden = $state(false);
 	const friendHasMoved = $derived(
 		live.historyBlocks.some(
 			// A forced pass is the server's doing, not the friend's: only a move with a piece counts.
@@ -626,7 +653,12 @@
 		),
 	);
 	const inviteLink = $derived(
-		!inviteHidden && !live.spectator && live.gameStatus !== 'over' && !friendHasMoved
+		!inviteHidden &&
+			!live.spectator &&
+			!heldByLink &&
+			!live.gone &&
+			live.gameStatus !== 'over' &&
+			!friendHasMoved
 			? storedInvite
 			: null,
 	);
@@ -637,6 +669,76 @@
 	$effect(() => {
 		if (friendHasMoved && page.params.id) forgetFriendInvite(page.params.id);
 	});
+
+	// "Cancel this game" asks the server, and only its answer takes the board away: `GameEnded`
+	// with `Aborted`, after which the creator is back on the setup page with nothing left behind
+	// (the board is replaced in history, so Back does not return to it). The server may instead
+	// have started the game a moment earlier, because the friend arrived; the board then simply
+	// carries on. No answer within a few seconds is said out loud and the button returns, but the
+	// request stands: the command cannot be withdrawn, so a late `Aborted` still leads back to setup.
+	const CANCEL_ANSWER_MS = 6000;
+	// Asked for and not yet answered: until the server aborts the game or starts it.
+	let cancelRequested = $state(false);
+	// The button's busy state, which gives up after `CANCEL_ANSWER_MS`.
+	let cancelling = $state(false);
+	let cancelTimer: ReturnType<typeof setTimeout> | undefined;
+	function cancelGame() {
+		if (cancelling) return;
+		cancelRequested = true;
+		cancelling = true;
+		live.abort();
+		clearTimeout(cancelTimer);
+		cancelTimer = setTimeout(() => {
+			if (cancelling && live.authoritativeOver === null && live.awaitingJoins) {
+				cancelling = false;
+				toastStore.error(m.game_cancel_failed());
+			}
+		}, CANCEL_ANSWER_MS);
+	}
+	$effect(() => {
+		if (!cancelRequested) return;
+		if (live.authoritativeOver?.termination === 'Aborted') {
+			clearTimeout(cancelTimer);
+			if (page.params.id) forgetFriendInvite(page.params.id);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- built from resolve() above
+			void goto(friendSetupHref, { replaceState: true });
+		} else if (!live.awaitingJoins && live.authoritativeOver === null) {
+			// The friend sat down first: the game is on, and there is nothing to cancel any more.
+			clearTimeout(cancelTimer);
+			cancelRequested = false;
+			cancelling = false;
+		}
+	});
+	$effect(() => () => clearTimeout(cancelTimer));
+
+	// The game by link ended before it started, and not at this tab's request: the friend never
+	// came and the deadline passed, or the friend cancelled while this tab was away. The result does
+	// not say which, so the card names neither, and offers the way to try again rather than a bare
+	// "Game aborted".
+	const inviteEnded = $derived(
+		heldByLink &&
+			storedInvite !== null &&
+			!cancelRequested &&
+			live.gameStatus === 'over' &&
+			live.termination === 'Aborted' &&
+			live.startup?.phase !== 'active',
+	);
+
+	// A game that is gone (cancelled, or never joined, and so evicted and not archived) has no
+	// link worth keeping.
+	$effect(() => {
+		if (live.gone && page.params.id) forgetFriendInvite(page.params.id);
+	});
+
+	// The friend's strip while the game waits: who is expected, and that they are not there yet.
+	const topName = $derived(waitingInvite ? m.game_waiting_invite_friend() : seatName(topSeat));
+	const topSub = $derived(
+		waitingForJoin
+			? waitingInvite
+				? m.game_waiting_invite_friend_sub()
+				: m.game_waiting_other_sub()
+			: seatSub(topSeat),
+	);
 
 	const watchedKind = $derived(live.spectator ? gameKind(gameRatingDomain, live.rated) : null);
 
@@ -724,8 +826,8 @@
 
 	{#snippet top()}
 		<PlayerStrip
-			name={seatName(topSeat)}
-			sub={seatSub(topSeat)}
+			name={topName}
+			sub={topSub}
 			bot={seatIsBot(topSeat)}
 			compact
 			active={isActiveSeat(topSeat)}
@@ -789,7 +891,15 @@
 	{/snippet}
 
 	{#snippet card()}
-		{#if live.gameStatus === 'over'}
+		{#if live.gameStatus === 'over' && inviteEnded}
+			<GameResultCard
+				headline={m.game_invite_ended_title()}
+				tone="neutral"
+				reason={m.game_invite_ended_text()}
+			>
+				<Button variant="primary" block href={friendSetupHref}>{m.game_invite_new_link()}</Button>
+			</GameResultCard>
+		{:else if live.gameStatus === 'over'}
 			<!-- The result takes the place of the turn card, so the board and the move list stay in
 			     view. The rating line shows only what the server reports as applied (see the poll
 			     above); a change that lands later is announced by the line itself. -->
@@ -802,6 +912,44 @@
 				<RatingDeltaLine outcome={ratingOutcome} />
 				{@render endActions()}
 			</GameResultCard>
+		{:else if live.gone}
+			<!-- Neither a live game nor an archived one: what is left of a game by link that was
+			     cancelled, or that nobody joined in time (#276). -->
+			<section
+				aria-labelledby="game-gone-title"
+				class="flex flex-col gap-1 rounded-card border border-border bg-surface p-4"
+			>
+				<h2 id="game-gone-title" class="m-0 text-xl leading-tight font-bold text-content">
+					{m.game_gone_title()}
+				</h2>
+				<p class="m-0 text-sm text-content-muted">{m.game_gone_text()}</p>
+			</section>
+			<Button variant="primary" block href={resolve('/play')}>{m.game_gone_play()}</Button>
+		{:else if waitingForJoin}
+			<!-- The server holds the game until the friend has joined (#276): no dice and no
+			     running clock, only what the wait needs. The creator's tab shows the link; a
+			     friend who arrived first is told the game starts when the creator is back. -->
+			{#if waitingInvite}
+				<GameWaitingCard
+					eyebrow={m.game_waiting_invite_eyebrow({
+						seat: SEAT_LABELS[bottomSeat],
+					})}
+					title={m.game_waiting_invite_title()}
+					text={m.game_waiting_invite_text()}
+					link={waitingInvite}
+					linkLabel={m.game_waiting_invite_link_label()}
+					status={joinLeft
+						? m.game_waiting_invite_status({ time: joinLeft })
+						: m.game_waiting_invite_status_untimed()}
+				/>
+			{:else}
+				<GameWaitingCard
+					title={m.game_waiting_other_title()}
+					text={joinLeft
+						? m.game_waiting_other_text({ time: joinLeft })
+						: m.game_waiting_other_text_untimed()}
+				/>
+			{/if}
 		{:else}
 			{#if inviteLink}
 				<!-- This tab created the game by link: the link to send stays here until the friend
@@ -862,7 +1010,7 @@
 			{#if isLiveEnabled()}
 				<WatchOtherGames id={OTHERS_ID} games={others} total={gamesFeed.total} />
 			{/if}
-		{:else}
+		{:else if !live.gone}
 			<div class="rounded-card border border-border bg-surface/40 p-3">
 				<GameRatingContext
 					domain={gameRatingDomain}
@@ -876,8 +1024,10 @@
 	{/snippet}
 
 	{#snippet moves(close)}
+		<!-- Nothing has been played while a gate holds the game: the list says so instead of
+		     showing the empty row of a roll that has not happened. -->
 		<MoveList
-			historyBlocks={live.historyBlocks}
+			historyBlocks={live.awaitingJoins ? [] : live.historyBlocks}
 			currentMoveIndex={live.currentMoveIndex}
 			maxMoveIndex={live.maxMoveIndex}
 			onSetMove={(i) => setMove(i)}
@@ -890,7 +1040,22 @@
 		<!-- The standing draw offer is available in every phase, including the opponent's turn:
 		     arming reaches nobody until this seat's own turn completes, which is the only way an
 		     offer can ride on a forced pass. A spectator has neither control. -->
-		{#if live.spectator}
+		{#if live.gone}
+			<GameActions moves={movesControl} />
+		{:else if waitingForJoin}
+			<!-- Nothing has been played, so there is no draw to offer and nothing to resign: the way
+			     out is to cancel, which ends the game with no result. -->
+			<GameActions
+				moves={movesControl}
+				cancel={live.startup?.cancellable
+					? {
+							busy: cancelling,
+							disabled: live.connection !== 'open',
+							onpress: cancelGame,
+						}
+					: undefined}
+			/>
+		{:else if live.spectator}
 			<WatchActions
 				moves={movesControl}
 				{flipped}

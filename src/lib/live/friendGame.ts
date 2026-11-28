@@ -1,5 +1,5 @@
 /**
- * Creating a game with a friend, by link (#256, #258).
+ * Creating a game with a friend, by link (#256, #258, #276).
  *
  * Two pages start such a game, the friend tab of Play and the older `/live` setup, and both must
  * do exactly the same: one request, the creator straight to their own board, and the link for the
@@ -31,7 +31,10 @@ export async function createFriendGame(
 	origin: string,
 ): Promise<string> {
 	const guest = getGuestUuid();
-	const res = await createGame(guest, guest, timeControl);
+	// Ask the server to hold the game until the friend has joined (#276, play-api#334). A server
+	// without that phase ignores the request and starts the game at once; the board reads which of
+	// the two happened from the game's own state, so nothing here depends on the answer.
+	const res = await createGame(guest, guest, timeControl, true);
 	const white = res.tokens.find((t) => t.seat === 'White');
 	const black = res.tokens.find((t) => t.seat === 'Black');
 	if (!white || !black) throw new Error('Server did not return both seat tokens');
