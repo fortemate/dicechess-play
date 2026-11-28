@@ -183,8 +183,10 @@
 		draw: 'border-surface-hover bg-surface-hover text-content',
 		unknown: 'border-border bg-transparent text-content-muted',
 	};
+	// The columns need room for a name beside its tag and rating, so they start at the wide
+	// breakpoint; a tablet keeps the compact row of a phone.
 	const COLUMNS =
-		'md:grid md:grid-cols-[5.5rem_minmax(0,1.5fr)_minmax(0,1.3fr)_7rem_7.5rem_9.5rem_1.25rem] md:gap-x-4';
+		'lg:grid lg:grid-cols-[5.5rem_minmax(0,1.5fr)_minmax(0,1.3fr)_7rem_7.5rem_9.5rem_1.25rem] lg:gap-x-4';
 </script>
 
 <section class="flex flex-col gap-5">
@@ -290,7 +292,7 @@
 			<ul class="m-0 list-none p-0">
 				{#each rows as row (row.key)}
 					{@const date = formatDate(row.playedAt)}
-					<li class="border-t border-border first:border-t-0 md:first:border-t">
+					<li class="border-t border-border first:border-t-0 lg:first:border-t">
 						<a
 							href={resolve(row.replay.route, { id: row.replay.id })}
 							aria-label={m.games_row_open({
@@ -301,7 +303,7 @@
 								speed: row.speed,
 								date,
 							})}
-							class="flex min-h-17 items-center gap-3 px-3.5 py-2 text-content no-underline transition-colors hover:bg-surface-hover focus-visible:focus-ring md:min-h-15 md:px-5 {COLUMNS}"
+							class="flex min-h-17 items-center gap-3 px-3.5 py-2 text-content no-underline transition-colors hover:bg-surface-hover focus-visible:focus-ring lg:min-h-15 lg:px-5 {COLUMNS}"
 						>
 							<span>
 								<span
@@ -312,32 +314,32 @@
 									{RESULT_LABEL[row.result]}
 								</span>
 							</span>
-							<span class="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-2">
+							<span class="flex min-w-0 flex-1 flex-col lg:flex-row lg:items-center lg:gap-2">
 								<span class="flex min-w-0 items-center gap-2">
 									<span class="truncate">
 										<span class="text-content-muted">{m.games_row_vs()}</span>
 										<strong class="font-semibold">{row.opponent}</strong>
 									</span>
-									{#if row.bot}<Tag class="max-md:hidden">{m.games_row_bot()}</Tag>{/if}
+									{#if row.bot}<Tag class="max-xl:hidden">{m.games_row_bot()}</Tag>{/if}
 									{#if row.rating !== undefined}
-										<span class="shrink-0 text-content-muted tabular-nums max-md:hidden">
+										<span class="shrink-0 text-content-muted tabular-nums max-xl:hidden">
 											{Math.round(row.rating)}
 										</span>
 									{/if}
 								</span>
-								<span class="truncate text-sm text-content-muted md:hidden">
+								<span class="truncate text-sm text-content-muted lg:hidden">
 									{row.kind} · {row.speed} · {date}
 								</span>
 							</span>
-							<span class="truncate text-content-muted max-md:hidden">{row.summary}</span>
-							<span class="flex min-w-0 flex-col max-md:hidden">
+							<span class="truncate text-content-muted max-lg:hidden">{row.summary}</span>
+							<span class="flex min-w-0 flex-col max-lg:hidden">
 								<span class="truncate text-sm font-semibold">{row.kind}</span>
 								{#if row.note}
 									<span class="truncate text-xs text-content-muted">{row.note}</span>
 								{/if}
 							</span>
-							<span class="truncate text-content-muted max-md:hidden">{row.speed}</span>
-							<span class="truncate text-content-muted tabular-nums max-md:hidden">{date}</span>
+							<span class="truncate text-content-muted max-lg:hidden">{row.speed}</span>
+							<span class="truncate text-content-muted tabular-nums max-lg:hidden">{date}</span>
 							<svg
 								class="shrink-0 text-content-muted"
 								width="18"
