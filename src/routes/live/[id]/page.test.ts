@@ -1003,14 +1003,21 @@ describe('live board — watching', () => {
 		await waitFor(() => expect(getByRole('button', { name: 'Link copied' })).toBeTruthy());
 	});
 
-	it('says so when the link cannot be copied', async () => {
+	it('shows the watching link to copy by hand when it cannot be copied, never the address', async () => {
 		vi.stubGlobal('navigator', {
 			clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
 		});
+		// A link that carries a seat beside `spectate`: the seat must not be what is offered.
+		pageState.url = new URL('http://x/live/game-1?spectate=1&seat=tok-abc&as=black');
 		state.current = watching();
-		const { getByRole } = render(LivePage);
+		const { getByRole, findByLabelText } = render(LivePage);
 		await fireEvent.click(getByRole('button', { name: 'Share' }));
-		await waitFor(() => expect(toastStore.error).toHaveBeenCalledOnce());
+		const field = (await findByLabelText(
+			'The link could not be copied. Copy it from here:',
+		)) as HTMLInputElement;
+		expect(field.value).toBe(`${location.origin}/live/game-1?spectate=1`);
+		expect(field.value).not.toContain('tok-abc');
+		expect(field.readOnly).toBe(true);
 		expect(getByRole('button', { name: 'Share' })).toBeTruthy();
 	});
 

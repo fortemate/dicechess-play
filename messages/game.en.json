@@ -205,7 +205,7 @@
 	"game_watch_share": "Share",
 	"game_watch_copied": "Link copied",
 	"game_watch_others": "Other games",
-	"game_watch_share_failed": "Could not copy the link. Copy it from the address bar.",
+	"game_watch_share_failed": "The link could not be copied. Copy it from here:",
 	"game_watch_challenge": "Challenge",
 	"game_watch_challenge_named": "Challenge {name}",
 	"game_watch_rolled": "{name} rolled {pieces}.",

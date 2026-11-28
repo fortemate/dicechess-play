@@ -18,16 +18,35 @@
 		/** Whether the link was copied a moment ago. */
 		copied: boolean;
 		onshare: () => void;
+		/** The link to copy by hand, when it could not be copied for the visitor. Always the
+		 * link that opens the game for watching, never the address of the page, which may carry
+		 * a seat. */
+		link?: string | null;
 		/** Brings the other live games into view. An action of the page, not a link: an address
 		 * with a fragment is a navigation, and the page of a game reconnects on one. */
 		onothers: () => void;
 	}
 
-	let { moves, flipped, onflip, copied, onshare, onothers }: Props = $props();
+	let { moves, flipped, onflip, copied, onshare, link = null, onothers }: Props = $props();
+
+	const linkId = $props.id();
 
 	const WRAP = 'flex-1 px-2 text-center leading-tight whitespace-normal';
 </script>
 
+{#if link}
+	<div class="mb-2 flex flex-col gap-1" role="status">
+		<label for={linkId} class="text-sm text-content-muted">{m.game_watch_share_failed()}</label>
+		<input
+			id={linkId}
+			type="text"
+			readonly
+			value={link}
+			onfocus={(event) => event.currentTarget.select()}
+			class="min-h-11 w-full rounded-control border border-border-strong bg-surface px-3 text-sm text-content focus-visible:focus-ring"
+		/>
+	</div>
+{/if}
 <div role="group" aria-label={m.game_watch_actions()} class="flex items-stretch gap-2">
 	{#if moves}
 		<Button

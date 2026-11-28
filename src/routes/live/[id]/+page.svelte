@@ -437,17 +437,27 @@
 
 	// The link of the game, for someone to watch it too.
 	let sharedLink = $state(false);
+	// When the link cannot be copied it is shown, to be copied by hand. Never the address of the
+	// page: that may carry a seat, and a seat is not something to pass on.
+	let linkToCopy = $state<string | null>(null);
 	async function shareGame() {
 		const id = page.params.id;
 		if (!id) return;
+		const link = buildSpectateUrl(location.origin, id);
 		try {
-			await navigator.clipboard.writeText(buildSpectateUrl(location.origin, id));
+			await navigator.clipboard.writeText(link);
+			linkToCopy = null;
 			sharedLink = true;
 			setTimeout(() => (sharedLink = false), 1500);
 		} catch {
-			toastStore.error(m.game_watch_share_failed());
+			linkToCopy = link;
 		}
 	}
+	$effect(() => {
+		// Another game on the same page has another link.
+		void page.params.id;
+		linkToCopy = null;
+	});
 
 	const statusText = $derived.by(() => {
 		// A dropped connection should show through whatever the last game status was (until it's over).
@@ -883,6 +893,7 @@
 				onflip={() => (flipped = !flipped)}
 				copied={sharedLink}
 				onshare={shareGame}
+				link={linkToCopy}
 				onothers={showOthers}
 			/>
 		{:else}
