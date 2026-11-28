@@ -49,7 +49,10 @@
 	async function openMenu() {
 		open = true;
 		await tick();
-		panel?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus();
+		// The first thing to do in the menu, not its close button.
+		panel
+			?.querySelector<HTMLElement>('a[href], button:not([disabled]):not([data-account-close])')
+			?.focus();
 	}
 	function closeMenu(returnFocus = false) {
 		if (!open) return;
@@ -117,8 +120,15 @@
 
 	{#if open}
 		<!-- On a phone the sheet covers the lower part of the screen; the rest is dimmed and a
-		     press on it closes the sheet (the press is caught by the document handler above). -->
-		<div aria-hidden="true" class="fixed inset-0 z-40 bg-scrim/50 sm:hidden"></div>
+		     press on it closes the sheet. The veil is inside this component, so the document
+		     handler above does not count a press on it as a press outside: it closes the sheet
+		     itself. -->
+		<div
+			aria-hidden="true"
+			data-account-veil
+			class="fixed inset-0 z-40 bg-scrim/50 sm:hidden"
+			onpointerdown={() => closeMenu()}
+		></div>
 		<div
 			id={panelId}
 			bind:this={panel}
@@ -126,7 +136,28 @@
 			aria-label={m.nav_account()}
 			class="z-50 flex flex-col gap-3 border border-border bg-surface p-4 text-content shadow-xl max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[85dvh] max-sm:overflow-y-auto max-sm:rounded-t-card max-sm:pb-[calc(1rem+env(safe-area-inset-bottom))] sm:absolute sm:right-0 sm:mt-2 sm:w-80 sm:rounded-card"
 		>
-			<div class="flex flex-col gap-2">
+			<!-- On a phone the button that opened the sheet is under the veil: the sheet brings
+			     its own way out. -->
+			<button
+				type="button"
+				onclick={() => closeMenu(true)}
+				class="absolute top-2 right-2 flex size-11 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-content-muted hover:bg-surface-hover hover:text-content focus-visible:focus-ring sm:hidden"
+				aria-label={m.nav_account_close()}
+				data-account-close
+			>
+				<svg
+					viewBox="0 0 24 24"
+					class="size-5"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					aria-hidden="true"
+				>
+					<path d="M6 6l12 12M18 6 6 18" />
+				</svg>
+			</button>
+			<div class="flex flex-col gap-2 max-sm:pr-10">
 				{#if signedIn}
 					<p class="m-0 text-sm text-content-muted">{m.nav_account_signed_in()}</p>
 					<p class="m-0 text-lg font-bold break-words">{authStore.nickname}</p>

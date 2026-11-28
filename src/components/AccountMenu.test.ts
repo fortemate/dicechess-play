@@ -147,6 +147,25 @@ describe('AccountMenu', () => {
 		expect(view.queryByRole('dialog')).toBeNull();
 	});
 
+	it('closes on a press on the veil of a phone, which is inside the component', async () => {
+		const view = mount();
+		await open(view);
+		const veil = view.container.querySelector<HTMLElement>('[data-account-veil]')!;
+		expect(veil).not.toBeNull();
+		await fireEvent.pointerDown(veil);
+		expect(view.queryByRole('dialog')).toBeNull();
+	});
+
+	it('has a close button of its own, which gives focus back to the account button', async () => {
+		const view = mount();
+		const dialog = await open(view);
+		// Focus went to the first thing to do, not to the close button.
+		expect(document.activeElement?.getAttribute('aria-label')).not.toBe('Close');
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+		expect(view.queryByRole('dialog')).toBeNull();
+		expect(document.activeElement).toBe(view.getByRole('button', { name: 'Account' }));
+	});
+
 	it('closes when its button is pressed again', async () => {
 		const view = mount();
 		await open(view);
