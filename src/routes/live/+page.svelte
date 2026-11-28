@@ -33,7 +33,7 @@
 </script>
 
 <section class="max-w-md mx-auto flex flex-col gap-6">
-	<h2 class="text-2xl font-bold text-content">Play a friend</h2>
+	<h1 class="text-2xl font-bold text-content">Play a friend</h1>
 
 	{#if !isLiveEnabled()}
 		<p class="text-content-muted">

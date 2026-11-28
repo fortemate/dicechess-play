@@ -47,7 +47,7 @@
 <section class="mx-auto flex max-w-4xl flex-col gap-5">
 	<div class="flex flex-col gap-2">
 		<div class="flex flex-col gap-1">
-			<h2 class="text-2xl font-bold text-content">Rated bots</h2>
+			<h1 class="text-2xl font-bold text-content">Rated bots</h1>
 			<p class="text-sm text-content-muted">
 				Pick a rated bot below — clicking wakes it and confirms it's ready before you configure a
 				game.

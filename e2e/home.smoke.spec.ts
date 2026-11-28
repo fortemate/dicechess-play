@@ -36,8 +36,8 @@ test('an installed game using the old launch URL starts at the Play hub', async 
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/play$/);
 	await expect(page.getByRole('heading', { name: 'Play', exact: true })).toBeVisible();
-	await page.getByRole('link', { name: 'Fortemate', exact: true }).click();
-	await expect(
-		page.getByRole('heading', { name: 'Dice Chess for Fire TV', level: 1 }),
-	).toBeVisible();
+	// The brand link stays inside the application: it leads to Arena, the first destination.
+	await page.getByRole('link', { name: 'Fortemate: Arena', exact: true }).click();
+	await expect(page).toHaveURL(/\/arena$/);
+	await expect(page.getByRole('heading', { name: 'Arena', level: 1 })).toBeVisible();
 });

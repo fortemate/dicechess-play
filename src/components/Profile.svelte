@@ -109,6 +109,12 @@
 	</title>
 </svelte:head>
 
+{#if !profile}
+	<!-- One heading in every state; a loaded profile names its subject instead. -->
+	<h1 class="sr-only">
+		{subject.kind === 'bot' ? m.nav_heading_bot() : m.nav_heading_player()}
+	</h1>
+{/if}
 {#if !live}
 	<p class="m-0 text-content-muted">{m.profile_off()}</p>
 {:else if loading}

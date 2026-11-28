@@ -15,9 +15,12 @@
 	interface Props {
 		state: ShowcaseState;
 		onIntent?: (intent: ShowcaseIntent) => void;
+		/** The title of the page, when it is not the table itself: the developer preview is another
+		 * route and has a title of its own (#264). */
+		title?: string;
 	}
 
-	let { state, onIntent }: Props = $props();
+	let { state, onIntent, title }: Props = $props();
 
 	// Orientation of the board
 	const boardOrientation = $derived.by<ShowcaseColor>(() => {
@@ -104,7 +107,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.home_showcase_title()} — {m.home_brand_name()}</title>
+	<title>{title ?? `${m.home_showcase_title()} — ${m.home_brand_name()}`}</title>
 	<meta name="description" content={m.home_open_body()} />
 	<meta property="og:title" content="{m.home_showcase_title()} — {m.home_brand_name()}" />
 	<meta property="og:description" content={m.home_open_body()} />

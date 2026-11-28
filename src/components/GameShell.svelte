@@ -1,59 +1,53 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
+	// The shell of the application (#264): what is around every page except the product page of
+	// the Fire TV app at `/`.
+	//
+	//   - A header with the brand link, the four destinations, "Sign in" and the account
+	//     button. On a phone the destinations move to a bar at the bottom of the screen.
+	//   - The brand link goes to Arena, the first destination. It no longer leaves the
+	//     application for the product page.
+	//   - One content width for every page.
+	//   - A skip link as the first thing a keyboard reaches, and `aria-current` on the
+	//     destination a page belongs to (`lib/shell/destinations` decides which).
+	//
+	// During a game the header, the footer and the bottom bar are not shown: the pages of a game
+	// set `chromeStore.zen` and bring a slim bar of their own.
+	//
+	// It also asks play-api who the visitor is, once per page load. There is no local shortcut:
+	// the session is an HttpOnly cookie on play-api's host, so the SPA cannot inspect it and a
+	// stale local flag would survive an expired or revoked session. `fetchMe` short-circuits
+	// without a request when no play-api base URL is configured.
 	import type { Snippet } from 'svelte';
-	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
-	import { authStore } from '#lib/authStore.svelte.js';
-	import AuthMenu from './AuthMenu.svelte';
-	import FirstLoginOnboarding from './FirstLoginOnboarding.svelte';
-	import ThemeMenu from './ThemeMenu.svelte';
-	import ToastContainer from './ToastContainer.svelte';
-	import ShowcaseMark from './showcase/ShowcaseMark.svelte';
-	import { m } from '#lib/paraglide/messages.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { authStore } from '#lib/authStore.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import { DESTINATIONS, destinationOf, type Destination } from '#lib/shell/destinations.js';
+	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
+	import AccountMenu from './AccountMenu.svelte';
+	import FirstLoginOnboarding from './FirstLoginOnboarding.svelte';
+	import ToastContainer from './ToastContainer.svelte';
+	import ShowcaseMark from './showcase/ShowcaseMark.svelte';
 
-	// Ask play-api who we are, once per page load. There is no local shortcut: the session is an
-	// HttpOnly cookie on play-api's host, so the SPA cannot inspect it and a stale local flag would
-	// survive an expired or revoked session. `fetchMe` short-circuits without a request when no
-	// play-api base URL is configured, so this costs nothing on a build without live play.
 	$effect(() => {
 		void authStore.refresh();
 	});
 
 	let { children }: { children: Snippet } = $props();
 
-	const matches = (path: string) =>
-		page.url.pathname === path || page.url.pathname.startsWith(`${path}/`);
-	// Pages without a nav item of their own light the hub they belong to (#217): /practice
-	// and /bots are ways to start a game (the Play hub); /live (friend-by-link setup and
-	// live boards) is part of the lobby.
-	const isActive = (path: string) =>
-		matches(path) ||
-		(path === '/play' && (matches('/practice') || matches('/bots'))) ||
-		(path === '/lobby' && matches('/live'));
+	const current = $derived(destinationOf(page.route?.id));
+	const fullBleed = $derived(
+		page.url.pathname === '/table' || page.url.pathname === '/showcase-preview',
+	);
 
-	const links = [
-		{ path: '/play', label: 'Play' },
-		{ path: '/lobby', label: 'Lobby' },
-		{ path: '/games', label: 'Games' },
-		{ path: '/me', label: 'Profile' },
-	] as const;
-
-	// Leaderboard and Rules are desktop-nav only (#211): the mobile bottom bar stays at
-	// these four primary loops — a fifth tab would crowd it, and the lobby/bots/home links
-	// already get a phone there in one tap. On mobile the rules are reachable through the
-	// "How to play" link in the game hub.
-	const desktopLinks = [
-		...links,
-		{ path: '/leaderboard', label: 'Leaderboard' },
-		{ path: '/rules', label: 'Rules' },
-	] as const;
+	const WIDTH = 'mx-auto w-full max-w-6xl px-3 sm:px-6';
+	const footLink = 'text-content-muted underline-offset-4 hover:text-content hover:underline';
 </script>
 
-{#snippet navIcon(path: string)}
+{#snippet icon(id: Destination)}
 	<svg
 		viewBox="0 0 24 24"
-		class="h-[21px] w-[21px]"
+		class="size-6"
 		fill="none"
 		stroke="currentColor"
 		stroke-width="1.7"
@@ -61,163 +55,168 @@
 		stroke-linejoin="round"
 		aria-hidden="true"
 	>
-		{#if path === '/play'}
-			<path d="M4 11l8-6.5 8 6.5"></path>
-			<path d="M6 10v9h12v-9"></path>
-		{:else if path === '/lobby'}
-			<circle cx="9" cy="8" r="3"></circle>
-			<path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"></path>
-
-			<path d="M16 6.4a3 3 0 0 1 0 5.4M17 14.3c2.4.5 4 2.3 4 4.7"></path>
-		{:else if path === '/games'}
-			<rect x="4" y="4" width="7" height="7" rx="1.5"></rect>
-			<rect x="13" y="4" width="7" height="7" rx="1.5"></rect>
-			<rect x="4" y="13" width="7" height="7" rx="1.5"></rect>
-			<rect x="13" y="13" width="7" height="7" rx="1.5"></rect>
+		{#if id === 'arena'}
+			<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.500 6.5S2.5 12 2.5 12Z" />
+			<circle cx="12" cy="12" r="2.8" />
+		{:else if id === 'play'}
+			<rect x="4.5" y="4.5" width="15" height="15" rx="3" />
+			<circle cx="9" cy="9" r="0.6" fill="currentColor" />
+			<circle cx="15" cy="15" r="0.6" fill="currentColor" />
+			<circle cx="15" cy="9" r="0.6" fill="currentColor" />
+			<circle cx="9" cy="15" r="0.6" fill="currentColor" />
+			<circle cx="12" cy="12" r="0.6" fill="currentColor" />
+		{:else if id === 'leaderboard'}
+			<path d="M5 20v-7h4v7M10 20V5h4v15M15 20v-10h4v10M3.5 20h17" />
 		{:else}
-			<circle cx="12" cy="8" r="3.4"></circle>
-			<path d="M5 19.5c0-3.4 3-6 7-6s7 2.6 7 6"></path>
+			<path
+				d="M12 6.5c-2-1.3-4.500-1.5-7-1v12.5c2.5-.5 5-.3 7 1 2-1.3 4.500-1.5 7-1V5.500c-2.5-.5-5-.3-7 1Z"
+			/>
+			<path d="M12 6.5V19" />
 		{/if}
 	</svg>
 {/snippet}
 
-<div class="min-h-screen flex flex-col bg-background text-content transition-colors duration-300">
+<div class="flex min-h-screen flex-col bg-background text-content">
+	<a
+		href="#main"
+		class="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:top-2 focus-visible:left-2 focus-visible:z-50 focus-visible:rounded-control focus-visible:bg-surface focus-visible:px-4 focus-visible:py-3 focus-visible:font-bold focus-visible:text-content focus-visible:focus-ring"
+	>
+		{m.nav_skip()}
+	</a>
+
 	{#if !chromeStore.zen}
-		<header class="w-full border-b border-border bg-surface/80 backdrop-blur-md sticky top-0 z-40">
-			<div class="max-w-5xl mx-auto px-3 sm:px-6 h-12 flex items-center justify-between gap-3">
-				<div class="flex items-center gap-3 sm:gap-5 min-w-0">
+		<!-- Above the bottom bar of a phone: the sheet of the account menu opens from this header
+		     and has to cover that bar. -->
+		<header class="sticky top-0 z-50 w-full border-b border-border bg-surface">
+			<div class="{WIDTH} flex min-h-14 items-center justify-between gap-3 md:min-h-16">
+				<div class="flex min-w-0 items-center gap-2 md:gap-6">
 					<a
-						href={resolve('/')}
-						class="flex items-center gap-2 text-content hover:opacity-80 transition-opacity"
-						aria-label={m.home_brand_name()}
+						href={resolve('/arena')}
+						aria-label={m.nav_brand_to_arena()}
+						class="flex min-h-11 items-center gap-2 text-content no-underline focus-visible:focus-ring"
 					>
-						<span
-							class="flex h-7 w-7 items-center justify-center rounded-lg bg-surface border border-border text-content"
-						>
-							<ShowcaseMark class="h-4 w-4 text-content" />
-						</span>
-						<span class="text-sm font-bold tracking-tight text-content whitespace-nowrap">
-							{m.home_brand_name()}
+						<ShowcaseMark class="size-5 text-content" />
+						<span class="text-base font-bold tracking-tight whitespace-nowrap">
+							{m.nav_brand()}
 						</span>
 					</a>
 
-					<nav class="hidden sm:flex items-center gap-0.5">
-						{#each desktopLinks as l (l.path)}
+					<nav aria-label={m.nav_primary()} class="flex items-center gap-1 max-sm:hidden">
+						{#each DESTINATIONS as destination (destination.id)}
 							<a
-								href={resolve(l.path)}
-								class="px-2.5 py-1 rounded-lg text-[13px] font-bold transition-colors {isActive(
-									l.path,
-								)
+								href={resolve(destination.path)}
+								aria-current={current === destination.id ? 'page' : undefined}
+								class="flex min-h-11 items-center rounded-control px-3.5 text-base font-semibold no-underline transition-colors focus-visible:focus-ring
+									{current === destination.id
 									? 'bg-surface-hover text-content'
 									: 'text-content-muted hover:text-content'}"
 							>
-								{l.label}
+								{destination.label()}
 							</a>
 						{/each}
 					</nav>
 				</div>
 
-				<div class="flex items-center gap-1">
-					<AuthMenu />
-					<ThemeMenu />
+				<div class="flex items-center gap-2">
+					{#if authStore.status === 'signed-out' && authStore.canSignIn}
+						<button
+							type="button"
+							onclick={() => authStore.signIn()}
+							class="min-h-11 cursor-pointer rounded-control border-0 bg-transparent px-3 text-base font-bold text-content hover:bg-surface-hover focus-visible:focus-ring max-sm:hidden"
+						>
+							{m.nav_sign_in()}
+						</button>
+					{/if}
+					<AccountMenu />
 				</div>
 			</div>
 		</header>
 	{/if}
 
 	<main
-		class="flex-grow w-full mx-auto {chromeStore.zen
-			? page.url.pathname === '/table' || page.url.pathname === '/showcase-preview'
-				? 'p-0 max-w-none'
-				: 'max-w-[1800px] py-3 sm:py-4 px-3 sm:px-6'
-			: 'max-w-5xl py-6 sm:py-8 pb-20 sm:pb-8 px-3 sm:px-6'}"
+		id="main"
+		tabindex="-1"
+		class="w-full flex-grow outline-none {chromeStore.zen
+			? fullBleed
+				? 'max-w-none p-0'
+				: 'mx-auto max-w-[1800px] px-3 py-3 sm:px-6 sm:py-4'
+			: `${WIDTH} py-6 max-sm:pb-24 sm:py-8`}"
 	>
 		{@render children()}
 	</main>
 
 	{#if !chromeStore.zen}
 		<footer
-			class="w-full border-t border-border bg-surface/40 py-5 mb-14 sm:mb-0 text-center text-xs text-content-muted"
+			aria-label={m.nav_footer_label()}
+			class="w-full border-t border-border py-5 text-sm text-content-muted max-sm:mb-[calc(3.5625rem+env(safe-area-inset-bottom))]"
 		>
-			<div
-				class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2"
-			>
-				<p>
-					Dice Chess ·
+			<div class="{WIDTH} flex flex-col gap-3">
+				<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+					<p class="m-0">{m.nav_footer_by()}</p>
+					<p class="m-0 flex flex-wrap items-center gap-x-5 gap-y-1">
+						<a
+							class={footLink}
+							href="https://www.amazon.com/dp/B0HL6K9N47/"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							{m.nav_footer_tv()}
+						</a>
+						<a
+							class={footLink}
+							href="https://dicechess-tv.fortemate.com"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							{m.nav_footer_docs()}
+						</a>
+						<a class={footLink} href={resolve('/rules')}>{m.nav_footer_rules()}</a>
+						<a class={footLink} href={resolve('/licenses')}>{m.nav_footer_licenses()}</a>
+						<a
+							class={footLink}
+							href="https://github.com/fortemate/dicechess-play"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							{m.nav_footer_source()}
+						</a>
+					</p>
+				</div>
+				<p class="m-0 text-xs">
 					<a
-						class="hover:text-content hover:underline text-primary"
-						href="https://www.amazon.com/dp/B0HL6K9N47/"
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						Fire TV in Amazon Appstore
-					</a>
-					·
-					<a
-						class="hover:text-content hover:underline"
-						href="https://dicechess-tv.fortemate.com"
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						Technical Docs
-					</a>
-					·
-
-					<a class="hover:text-content hover:underline" href={resolve('rules')}>How to play</a>
-
-					·
-
-					<a class="hover:text-content hover:underline" href={resolve('licenses')}
-						>Open source licenses</a
-					>
-				</p>
-				<p class="text-[10px] text-content-muted/60">
-					<a
-						class="hover:text-content hover:underline"
+						class={footLink}
 						href="https://github.com/fortemate/dicechess-play/blob/main/LICENSE"
 						target="_blank"
 						rel="noopener noreferrer"
 					>
-						AGPL-3.0-only
+						{m.nav_footer_license()}
 					</a>
-					·
+					· {m.nav_footer_engine_lead()}
 					<a
-						class="hover:text-content hover:underline"
-						href="https://github.com/fortemate/dicechess-play"
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						Source code
-					</a>
-					· powered by the open-source
-					<a
-						class="hover:text-content hover:underline"
+						class={footLink}
 						href="https://github.com/fortemate/dicechess-engine"
 						target="_blank"
 						rel="noopener noreferrer"
 					>
-						Dice Chess engine
+						{m.nav_footer_engine()}
 					</a>
 				</p>
 			</div>
 		</footer>
 
 		<nav
-			class="sm:hidden fixed bottom-0 inset-x-0 z-40 flex border-t border-border bg-surface/95 backdrop-blur-md"
-			aria-label="Primary"
+			aria-label={m.nav_primary()}
+			class="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden"
 		>
-			{#each links as l (l.path)}
+			{#each DESTINATIONS as destination (destination.id)}
 				<a
-					href={resolve(l.path)}
-					class="flex flex-1 flex-col items-center gap-0.5 pt-2 pb-2.5 text-[10px] font-semibold transition-colors {isActive(
-						l.path,
-					)
-						? 'text-primary'
-						: 'text-content-muted'}"
-					aria-current={isActive(l.path) ? 'page' : undefined}
+					href={resolve(destination.path)}
+					aria-current={current === destination.id ? 'page' : undefined}
+					class="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline transition-colors focus-visible:focus-ring
+						{current === destination.id ? 'text-content' : 'text-content-muted'}"
 				>
-					{@render navIcon(l.path)}
-					{l.label}
+					{@render icon(destination.id)}
+					{destination.label()}
 				</a>
 			{/each}
 		</nav>

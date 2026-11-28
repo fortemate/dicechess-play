@@ -88,7 +88,7 @@
 		>
 			← Back to profile
 		</a>
-		<h2 class="text-2xl font-bold text-content">Admin bot management</h2>
+		<h1 class="text-2xl font-bold text-content">Admin bot management</h1>
 		<p class="max-w-2xl text-sm text-content-muted">
 			Manage every registered bot, including ones absent from the public catalog and rating ladder.
 		</p>

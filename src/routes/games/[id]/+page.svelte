@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
+	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { getLocalGame, type LocalGameRecord } from '#lib/localGamesDB.js';
@@ -129,6 +130,10 @@
 		← Back to games
 	</a>
 
+	{#if loading || !record}
+		<!-- One heading in every state; a loaded game names the opponent instead. -->
+		<h1 class="sr-only">{m.nav_heading_game()}</h1>
+	{/if}
 	{#if loading}
 		<div class="h-[480px] rounded-2xl bg-surface/40 border border-border animate-pulse"></div>
 	{:else if !record}
@@ -148,7 +153,7 @@
 					<span class="text-[11px] font-black uppercase tracking-widest text-content-muted/60"
 						>vs</span
 					>
-					<h2 class="text-xl font-bold text-content truncate">{opponent}</h2>
+					<h1 class="text-xl font-bold text-content truncate">{opponent}</h1>
 				</div>
 				<span class="text-xs text-content-muted">
 					You played {playedColor} · {formatDate(record.start_time)}{endReason

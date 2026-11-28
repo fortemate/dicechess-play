@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
 	import { showcaseStore } from '#lib/live/showcaseStore.svelte.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import ShowcaseShell from '../../components/showcase/ShowcaseShell.svelte';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 
@@ -34,6 +35,7 @@
 	/>
 </svelte:head>
 
+<h1 class="sr-only">{m.nav_heading_table()}</h1>
 <ShowcaseShell
 	state={showcaseStore.state}
 	onIntent={(intent) => showcaseStore.handleIntent(intent)}

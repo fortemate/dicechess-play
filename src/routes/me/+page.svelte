@@ -100,7 +100,7 @@
 
 <section class="flex flex-col gap-8">
 	<div class="flex flex-col gap-1">
-		<h2 class="text-2xl font-bold text-content">Your profile</h2>
+		<h1 class="text-2xl font-bold text-content">Your profile</h1>
 		<p class="text-sm text-content-muted">Your record against bots and lobby opponents.</p>
 	</div>
 

@@ -89,4 +89,5 @@
 	{/each}
 </div>
 
-<ShowcaseShell state={currentState} onIntent={handleIntent} />
+<h1 class="sr-only">Showcase preview</h1>
+<ShowcaseShell state={currentState} onIntent={handleIntent} title="Showcase preview — Dice Chess" />
