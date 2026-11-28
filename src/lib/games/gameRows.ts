@@ -15,6 +15,7 @@ import { SEAT_LABELS } from '../live/playerLabel';
 import { parseGameResultsTimeControl } from '../live/timeControls';
 import { m } from '../paraglide/messages';
 import { deviceClock } from '../replay/replayView';
+import type { SyncStatus } from '../localGamesDB';
 import type { GameHistoryItem } from '../stores/gameHistoryMerge';
 import type { PlayerOpponent } from './gamesApi';
 
@@ -39,6 +40,13 @@ export interface GameRow {
 	playedAt: string;
 }
 
+/** What a row says about a device record that is not on the server: still on its way, or
+ * refused for good. A record that is saved needs no remark. */
+const SYNC_NOTE: Partial<Record<SyncStatus, () => string>> = {
+	pending: () => m.games_row_note_saving(),
+	quarantined: () => m.games_row_note_local_only(),
+};
+
 const summaryOf = (colour: string, ending: string): string =>
 	ending ? m.games_row_summary({ colour, ending }) : colour;
 
@@ -57,12 +65,7 @@ export function gameRow(item: GameHistoryItem): GameRow {
 				endReasonLabel(game.end_reason),
 			),
 			kind: m.games_row_kind_practice(),
-			note:
-				game.sync_status === 'pending'
-					? m.games_row_note_saving()
-					: game.sync_status === 'quarantined'
-						? m.games_row_note_local_only()
-						: null,
+			note: SYNC_NOTE[game.sync_status]?.() ?? null,
 			speed: deviceClock(game),
 			playedAt: game.start_time,
 		};
