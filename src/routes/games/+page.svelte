@@ -17,6 +17,7 @@
 		playerOpponentsStore,
 	} from '#lib/stores/playerOpponentsStore.svelte.js';
 	import { authStore } from '#lib/authStore.svelte.js';
+	import { isLiveEnabled } from '#lib/live/liveApi.js';
 	import { mergeGameHistory } from '#lib/stores/gameHistoryMerge.js';
 	import { paginateGameHistory } from '#lib/stores/gameHistoryPagination.js';
 	import {
@@ -141,10 +142,16 @@
 
 	const options = $derived(opponentOptions(localGamesStore.games, opponentsStore.opponents));
 
-	// How many games each source holds. Exact only without an opponent: the totals come from the
-	// device list and the opponents summary, and neither is narrowed by `vs`.
+	// How many games each source holds. The online half comes from the opponents summary, so the
+	// numbers exist only once that summary has arrived: a summary that is still loading or failed
+	// is not "no online games". A build without a play server has no online half at all, and its
+	// zero is exact.
 	const totals = $derived(sourceCounts(localGamesStore.games.length, opponentsStore.opponents));
-	const counts = $derived(filters.vs === null && localGamesStore.loaded ? totals : null);
+	const totalsKnown = $derived(
+		localGamesStore.loaded && (opponentsStore.loaded || !isLiveEnabled()),
+	);
+	// Beside the sources they are exact only without an opponent: neither half is narrowed by `vs`.
+	const counts = $derived(filters.vs === null && totalsKnown ? totals : null);
 
 	// The head-to-head summary shown above the list when `vs=` is active — always the true overall
 	// record against that opponent, deliberately unaffected by result/source (see
@@ -165,7 +172,7 @@
 	// shows a bare count rather than a misleading mismatched one.
 	const totalMatchingFilters = $derived.by(() => {
 		if (filters.vs) return headToHead ? totalGames(headToHead.counts) : null;
-		if (hasActiveFilters) return null;
+		if (hasActiveFilters || !totalsKnown) return null;
 		return totals.all;
 	});
 

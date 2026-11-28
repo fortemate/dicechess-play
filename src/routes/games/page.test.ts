@@ -33,7 +33,7 @@ const stores = vi.hoisted(() => {
 		load: vi.fn(),
 		loadMore: vi.fn(),
 	});
-	const opponents = () => ({ opponents: [] as unknown[], load: vi.fn() });
+	const opponents = () => ({ opponents: [] as unknown[], loaded: true, load: vi.fn() });
 	return {
 		local: { games: [] as unknown[], loaded: true, error: null as string | null, load: vi.fn() },
 		guestGames: games(),
@@ -41,6 +41,7 @@ const stores = vi.hoisted(() => {
 		guestOpponents: opponents(),
 		myOpponents: opponents(),
 		auth: { status: 'signed-out' },
+		live: { enabled: true },
 	};
 });
 vi.mock('#lib/stores/localGamesStore.svelte.js', () => ({ localGamesStore: stores.local }));
@@ -53,6 +54,7 @@ vi.mock('#lib/stores/playerOpponentsStore.svelte.js', () => ({
 	myOpponentsStore: stores.myOpponents,
 }));
 vi.mock('#lib/authStore.svelte.js', () => ({ authStore: stores.auth }));
+vi.mock('#lib/live/liveApi.js', () => ({ isLiveEnabled: () => stores.live.enabled }));
 
 import GamesPage from './+page.svelte';
 
@@ -108,6 +110,8 @@ describe('My games', () => {
 			loading: false,
 		});
 		stores.guestOpponents.opponents = [OPPONENT];
+		stores.guestOpponents.loaded = true;
+		stores.live.enabled = true;
 		stores.auth.status = 'signed-out';
 	});
 
@@ -150,6 +154,31 @@ describe('My games', () => {
 		expect(view.getByRole('button', { name: 'This device 1' })).toBeTruthy();
 		expect(view.getByText('18 online and 1 on this device.')).toBeTruthy();
 		expect(view.getByRole('status').textContent).toContain('Showing 2 of 19');
+	});
+
+	it('claims no totals while the opponents summary is missing: it is not "no online games"', () => {
+		// Still loading, or failed: the list of online games may well have arrived without it.
+		stores.guestOpponents.opponents = [];
+		stores.guestOpponents.loaded = false;
+		const view = mount();
+
+		expect(list(view).getAllByRole('link')).toHaveLength(2);
+		expect(view.getByRole('button', { name: 'Online' })).toBeTruthy();
+		expect(view.queryByRole('button', { name: /Online 0/ })).toBeNull();
+		expect(view.queryByText(/0 online/)).toBeNull();
+		expect(view.getByRole('status').textContent?.trim()).toBe('Showing 2 games');
+	});
+
+	it('counts a build without a play server exactly: it has no online half', () => {
+		stores.live.enabled = false;
+		stores.guestOpponents.opponents = [];
+		stores.guestOpponents.loaded = false;
+		stores.guestGames.games = [];
+		const view = mount();
+
+		expect(view.getByRole('button', { name: 'All 1' })).toBeTruthy();
+		expect(view.getByRole('button', { name: 'Online 0' })).toBeTruthy();
+		expect(view.getByRole('status').textContent).toContain('Showing 1 of 1');
 	});
 
 	it('writes a filter into the address instead of filtering in place', async () => {
