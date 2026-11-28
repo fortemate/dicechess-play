@@ -42,7 +42,7 @@
 		"test:pwa": "node scripts/prepare-pwa-test.mjs && playwright test --config playwright.pwa.config.ts"
 	},
 	"dependencies": {
-		"@fortemate/dicechess-engine": "0.18.4",
+		"@fortemate/dicechess-engine": "0.19.0",
 		"@lichess-org/chessground": "^10.4.2",
 		"@sentry/sveltekit": "^11.17.0",
 		"idb": "^8.0.3",
