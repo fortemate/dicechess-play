@@ -211,7 +211,7 @@
 
 {#if inLobby}
 	<section class="mx-auto flex max-w-md flex-col gap-6">
-		<h2 class="text-2xl font-bold text-content">{m.game_practice_title()}</h2>
+		<h1 class="text-2xl font-bold text-content">{m.game_practice_title()}</h1>
 
 		<div class="flex flex-col gap-2">
 			<span class="text-sm font-bold text-content-muted">{m.game_practice_opponent()}</span>

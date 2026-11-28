@@ -96,7 +96,7 @@
 		>
 			← Back to profile
 		</a>
-		<h2 class="text-2xl font-bold text-content">My bots</h2>
+		<h1 class="text-2xl font-bold text-content">My bots</h1>
 		<p class="max-w-2xl text-sm text-content-muted">
 			Claim and manage the bots registered to your account. Your bot token is needed only when
 			claiming a bot or after you rotate one.

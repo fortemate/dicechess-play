@@ -161,7 +161,7 @@
 	<section class="mx-auto flex max-w-4xl flex-col gap-5">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div class="flex items-baseline gap-4">
-				<h2 class="text-2xl font-bold text-content">Lobby</h2>
+				<h1 class="text-2xl font-bold text-content">Lobby</h1>
 				{#if isLiveEnabled() && !waiting}
 					<span class="font-mono text-xs uppercase tracking-wider text-content-muted tabular-nums">
 						games {totalGames} · tables {seeks.length}

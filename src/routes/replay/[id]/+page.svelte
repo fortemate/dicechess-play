@@ -10,6 +10,7 @@
 	import { reconstructServerHistory } from '#lib/history/reconstructServerHistory.js';
 	import { buildTurnBlocks } from '#lib/playWithBot/turnBlocks.js';
 	import { terminationLabel as getTerminationLabel } from '#lib/gameOutcome.js';
+	import { m } from '#lib/paraglide/messages.js';
 	import BotBadge from '../../../components/BotBadge.svelte';
 	import GameRatingContext from '../../../components/GameRatingContext.svelte';
 	import GameRatingResult from '../../../components/GameRatingResult.svelte';
@@ -200,6 +201,10 @@
 		← Back to games
 	</a>
 
+	{#if !history}
+		<!-- The page has one heading in every state; a loaded game names its players instead. -->
+		<h1 class="sr-only">{m.nav_heading_replay()}</h1>
+	{/if}
 	{#if !isLiveEnabled()}
 		<div class="rounded-2xl border border-border bg-surface p-6 text-center text-content-muted">
 			Game replay needs a configured play server (<code class="font-mono text-xs"
@@ -230,7 +235,7 @@
 	{:else if history}
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div class="flex flex-col gap-1 min-w-0">
-				<div class="flex items-center gap-2 flex-wrap">
+				<h1 class="m-0 flex items-center gap-2 flex-wrap text-base font-normal">
 					<span class="flex items-center gap-1">
 						<span class="font-bold text-content">{history.players.white.name ?? 'Anonymous'}</span>
 						{#if history.players.white.kind === 'Bot'}<BotBadge />{/if}
@@ -242,7 +247,7 @@
 						<span class="font-bold text-content">{history.players.black.name ?? 'Anonymous'}</span>
 						{#if history.players.black.kind === 'Bot'}<BotBadge />{/if}
 					</span>
-				</div>
+				</h1>
 				<span class="text-xs text-content-muted">
 					{formatDate(history.finishedAt)} · {terminationLabel}
 				</span>

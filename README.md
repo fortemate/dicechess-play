@@ -151,7 +151,10 @@ src/
 │   │                          width). No text of their own; at least 44 px tall; one focus ring.
 │   │                          PrimitivesPreview shows them all at /ui-preview, in the dev server only
 │   ├── Board.svelte           thin chessground wrapper driven by either game store
-│   ├── GameShell              game navigation, appearance, identity and onboarding
+│   ├── GameShell              the shell of the application (#264): header and bottom bar with the four
+│   │                          destinations, skip link, one content width, footer, onboarding
+│   ├── AccountMenu            the account menu of the shell: My games, Profile, My bots, the
+│   │                          appearance control, signing in or out (#264)
 │   ├── ArenaFeatured · ArenaGames · ArenaSeats · ArenaStandings — the four blocks of /arena
 │   │                          (#259); each draws what the page hands it
 │   ├── ArenaHead · ArenaPlayBar · ArenaLiveGames — the head and the phone "Play a game" bar of
@@ -275,6 +278,8 @@ src/
 │   ├── stats/                 playerRecord (local W-D-L) · lobbyRecord (play-api opponents
 │   │                          aggregate + /me's "In the lobby" label/link helpers, head-to-head
 │   │                          lookup by ?vs=)
+│   ├── shell/                 destinations — the four destinations, and for every route the one it
+│   │                          belongs to and its default title (#264)
 │   ├── stores/                singleton rune stores (themeStore, the light/dark/system appearance
 │   │                          applied to the page · localGamesStore ·
 │   │                          playerGamesStore + myGamesStore (paginated, keyset `before` cursor,
