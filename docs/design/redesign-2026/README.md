@@ -53,38 +53,39 @@ Four destinations, the same on every screen size:
 - The brand link goes to Arena.
 - The account menu holds My games, Profile, My bots, the Appearance control (System, Light, Dark) and signing in or out. On a phone it opens as a sheet from the bottom.
 - During a game the site header and the bottom bar are not shown. A slim top bar has "Leave game", the title of the game and the sound switch.
-- The tab row of Arena in the images also shows "Finished", and "Tournaments" and "Matches" marked "soon". [#259](https://github.com/fortemate/dicechess-play/issues/259) and [#260](https://github.com/fortemate/dicechess-play/issues/260) build Overview and Live games only. "Finished" is designed first, in [#266](https://github.com/fortemate/dicechess-play/issues/266); tournaments and matches are later work. See [Not designed yet](#not-designed-yet).
+- The tab row of Arena has Overview, Live games and Finished. [#305](https://github.com/fortemate/dicechess-play/issues/305) builds "Finished". "Tournaments" and "Matches" are shown marked "soon"; they are later work. See [Not designed yet](#not-designed-yet).
 
 ## Where each current route goes
 
-| Current route                 | After the redesign                                                                                                               | Issue                                                                                                                                                                                          |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`                           | Unchanged: the Fire TV storefront. The brand link inside the application now goes to Arena.                                      | [#264](https://github.com/fortemate/dicechess-play/issues/264)                                                                                                                                 |
-| `/play`                       | Play, with three tabs. The bot tab is the default.                                                                               | [#257](https://github.com/fortemate/dicechess-play/issues/257), [#258](https://github.com/fortemate/dicechess-play/issues/258)                                                                 |
-| `/bots`                       | Redirects to Play. The bot list is the bot tab.                                                                                  | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
-| `/practice`                   | A game against a starter bot, on the shared game frame. Its setup state redirects to Play.                                       | [#255](https://github.com/fortemate/dicechess-play/issues/255), [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                 |
-| `/live`                       | Redirects to Play, friend tab.                                                                                                   | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
-| `/live/[id]`                  | The same address. A player gets the game frame, including the waiting and the result states. A spectator gets the watching view. | [#255](https://github.com/fortemate/dicechess-play/issues/255), [#256](https://github.com/fortemate/dicechess-play/issues/256), [#263](https://github.com/fortemate/dicechess-play/issues/263) |
-| `/lobby`                      | Redirects to the Arena live games. Its list of open tables becomes the open-table tab of Play.                                   | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
-| `/table`                      | Redirects to Arena. The page and the showcase code are removed.                                                                  | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
-| `/showcase-preview`           | Removed.                                                                                                                         | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
-| `/leaderboard`                | The same address, redesigned.                                                                                                    | [#261](https://github.com/fortemate/dicechess-play/issues/261)                                                                                                                                 |
-| `/bots/[team]/[name]`         | The same address, on the shared profile template.                                                                                | [#262](https://github.com/fortemate/dicechess-play/issues/262)                                                                                                                                 |
-| `/players/[nickname]`         | The same address, on the shared profile template.                                                                                | [#262](https://github.com/fortemate/dicechess-play/issues/262)                                                                                                                                 |
-| `/games`                      | The same address, reached from the account menu ("My games"). Screen not designed yet.                                           | [#266](https://github.com/fortemate/dicechess-play/issues/266)                                                                                                                                 |
-| `/games/[id]`, `/replay/[id]` | The same addresses for now. Whether the two replay pages become one is part of the design task.                                  | [#266](https://github.com/fortemate/dicechess-play/issues/266)                                                                                                                                 |
-| `/me`                         | The same address, reached from the account menu ("Profile"). Screen not designed yet.                                            | [#266](https://github.com/fortemate/dicechess-play/issues/266)                                                                                                                                 |
-| `/me/bots`                    | The same address, reached from the account menu ("My bots"). Not redesigned in this epic.                                        |                                                                                                                                                                                                |
-| `/me/admin/bots`              | The same address. Only its hard-coded colours move to tokens.                                                                    | [#250](https://github.com/fortemate/dicechess-play/issues/250)                                                                                                                                 |
-| `/rules`                      | The same address, a header destination. Restyle not designed yet.                                                                | [#266](https://github.com/fortemate/dicechess-play/issues/266)                                                                                                                                 |
-| `/licenses`                   | The same address, linked from the footer.                                                                                        |                                                                                                                                                                                                |
+| Current route                 | After the redesign                                                                                                                  | Issue                                                                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                           | Unchanged: the Fire TV storefront. The brand link inside the application now goes to Arena.                                         | [#264](https://github.com/fortemate/dicechess-play/issues/264)                                                                                                                                 |
+| `/play`                       | Play, with three tabs. The bot tab is the default.                                                                                  | [#257](https://github.com/fortemate/dicechess-play/issues/257), [#258](https://github.com/fortemate/dicechess-play/issues/258)                                                                 |
+| `/bots`                       | Redirects to Play. The bot list is the bot tab.                                                                                     | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
+| `/practice`                   | A game against a starter bot, on the shared game frame. Its setup state redirects to Play.                                          | [#255](https://github.com/fortemate/dicechess-play/issues/255), [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                 |
+| `/live`                       | Redirects to Play, friend tab.                                                                                                      | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
+| `/live/[id]`                  | The same address. A player gets the game frame, including the waiting and the result states. A spectator gets the watching view.    | [#255](https://github.com/fortemate/dicechess-play/issues/255), [#256](https://github.com/fortemate/dicechess-play/issues/256), [#263](https://github.com/fortemate/dicechess-play/issues/263) |
+| `/lobby`                      | Redirects to the Arena live games. Its list of open tables becomes the open-table tab of Play.                                      | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
+| `/table`                      | Redirects to Arena. The page and the showcase code are removed.                                                                     | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
+| `/showcase-preview`           | Removed.                                                                                                                            | [#265](https://github.com/fortemate/dicechess-play/issues/265)                                                                                                                                 |
+| `/leaderboard`                | The same address, redesigned.                                                                                                       | [#261](https://github.com/fortemate/dicechess-play/issues/261)                                                                                                                                 |
+| `/bots/[team]/[name]`         | The same address, on the shared profile template.                                                                                   | [#262](https://github.com/fortemate/dicechess-play/issues/262)                                                                                                                                 |
+| `/players/[nickname]`         | The same address, on the shared profile template.                                                                                   | [#262](https://github.com/fortemate/dicechess-play/issues/262)                                                                                                                                 |
+| `/games`                      | The same address, reached from the account menu ("My games"): one list for online games and games saved on the device.              | [#302](https://github.com/fortemate/dicechess-play/issues/302)                                                                                                                                 |
+| `/games/[id]`, `/replay/[id]` | The same two addresses, one replay template: `/replay/[id]` for a game on the server, `/games/[id]` for a game saved on the device. | [#303](https://github.com/fortemate/dicechess-play/issues/303)                                                                                                                                 |
+| `/me`                         | The same address, reached from the account menu ("Profile"), rebuilt as the account page.                                           | [#301](https://github.com/fortemate/dicechess-play/issues/301)                                                                                                                                 |
+| `/me/bots`                    | The same address, reached from the account menu ("My bots"). Not redesigned in this epic.                                           |                                                                                                                                                                                                |
+| `/me/admin/bots`              | The same address. Only its hard-coded colours move to tokens.                                                                       | [#250](https://github.com/fortemate/dicechess-play/issues/250)                                                                                                                                 |
+| `/rules`                      | The same address, a header destination, restyled with its text unchanged.                                                           | [#304](https://github.com/fortemate/dicechess-play/issues/304)                                                                                                                                 |
+| `/licenses`                   | The same address, linked from the footer.                                                                                           |                                                                                                                                                                                                |
 
 New routes:
 
-| New route     | What it is             | Issue                                                          |
-| ------------- | ---------------------- | -------------------------------------------------------------- |
-| `/arena`      | Arena overview.        | [#259](https://github.com/fortemate/dicechess-play/issues/259) |
-| `/arena/live` | Arena, all live games. | [#260](https://github.com/fortemate/dicechess-play/issues/260) |
+| New route         | What it is             | Issue                                                          |
+| ----------------- | ---------------------- | -------------------------------------------------------------- |
+| `/arena`          | Arena overview.        | [#259](https://github.com/fortemate/dicechess-play/issues/259) |
+| `/arena/live`     | Arena, all live games. | [#260](https://github.com/fortemate/dicechess-play/issues/260) |
+| `/arena/finished` | Arena, finished games. | [#305](https://github.com/fortemate/dicechess-play/issues/305) |
 
 The old pages keep working until the new shell is switched on ([#264](https://github.com/fortemate/dicechess-play/issues/264)); the redirects and removals follow it ([#265](https://github.com/fortemate/dicechess-play/issues/265)).
 
@@ -341,21 +342,112 @@ Each section shows the desktop and the phone layout. Where a section has both th
 - Recent games: eight rows with the result as a word, the opponent, the colour, how the game ended and when, then a link to all games.
 - Phone: opponents and recent games are two tabs of one list.
 
+### Arena, finished games
+
+`/arena/finished` · [#305](https://github.com/fortemate/dicechess-play/issues/305)
+
+![Arena finished games on desktop, light theme](img/arena-finished-desktop-light.webp)
+
+![Arena finished games on desktop, dark theme](img/arena-finished-desktop-dark.webp)
+
+| Phone, light                                                                         | Phone, dark                                                                        |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| ![Arena finished games on a phone, light theme](img/arena-finished-phone-light.webp) | ![Arena finished games on a phone, dark theme](img/arena-finished-phone-dark.webp) |
+
+- The third tab of Arena. It lists games that ended recently, everyone's, newest first. The footer names the window ("the last 7 days"); the server sets it.
+- A row: White and Black with their tags and ratings, the result in words with how the game ended, the speed, the number of turns and when it ended. The winner's name is bold and the other name is muted; the words carry the meaning.
+- The whole row leads to the replay of that game.
+- Filters: all games, with a human, bots only; speed; result; search by name. The footer says how many are shown and offers "Show 25 more".
+- Phone: a row keeps both names with "won" or "draw" beside them, the speed and when it ended. Speed, result and search are behind "Filters".
+- The listing does not exist in play-api yet ([play-api#343](https://github.com/fortemate/dicechess-play-api/issues/343)). The tab is built after it.
+
+### Replay
+
+`/replay/[id]` and `/games/[id]` · [#303](https://github.com/fortemate/dicechess-play/issues/303)
+
+![Replay of an online game on desktop, light theme](img/replay-online-desktop-light.webp)
+
+![Replay of a game saved on the device, on desktop, dark theme](img/replay-device-desktop-dark.webp)
+
+| Phone, light, an online game                                                            | Phone, dark, a game saved on the device                                              |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ![Replay of an online game on a phone, light theme](img/replay-online-phone-light.webp) | ![Replay of a device game on a phone, dark theme](img/replay-device-phone-dark.webp) |
+
+- Decision: one template behind both addresses, like the profiles. `/replay/[id]` shows a game on the server, `/games/[id]` a game saved on the device.
+- The site header stays: a replay is a page, not a game in progress. A link leads back to My games.
+- The board has a player strip above and below it, with the time each side had left after the shown turn, and a stepper under it: first, previous, next, last, and "Turn N of M".
+- The result card: the outcome and its reason, the facts of the game, each side's rating change as the server reports it, "These players played again right after" when there is such a game, a call to play the opponent again, and "Share".
+- The move list has the format of the game frame: the dice and the moves of each turn. Choosing a turn shows its position. "Flip board" sits in its head.
+- "Provably fair dice" gives the verdict of the check in one line and the seeds on demand.
+- A game saved on the device has no rating lines, no fair-dice section, no "Share" and, when it was played without a clock, no clocks. Its card says that it is saved in this browser only.
+- The position and the moves in the images are illustrations and do not belong to one game.
+
+### My games
+
+`/games` · [#302](https://github.com/fortemate/dicechess-play/issues/302)
+
+![My games on desktop, light theme](img/games-desktop-light.webp)
+
+![My games on desktop, dark theme, one opponent chosen](img/games-opponent-desktop-dark.webp)
+
+| Phone, light                                                    | Phone, dark, one opponent chosen                                                            |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| ![My games on a phone, light theme](img/games-phone-light.webp) | ![My games on a phone, dark theme, one opponent chosen](img/games-opponent-phone-dark.webp) |
+
+- One list for games on the server and games saved on the device. A control switches between All, Online and This device and shows the count of each.
+- A result filter (any, won, lost, drawn) and a search by opponent name.
+- When one opponent is chosen, a head-to-head card shows the record as numbers next to its bar, and "Clear opponent".
+- A row: the result as a word, the opponent with their rating at the time, the colour played and how the game ended, the kind (rated, friendly, practice), the speed and when it was played. The whole row leads to the replay.
+- The footer says how many are shown and offers "Show 25 more".
+- Phone: a row keeps the result, the opponent and one line with the kind, the speed and the date.
+
+### Account
+
+`/me` · [#301](https://github.com/fortemate/dicechess-play/issues/301)
+
+![Account page of a guest on desktop, light theme](img/account-guest-desktop-light.webp)
+
+![Account page of a signed-in player on desktop, dark theme](img/account-member-desktop-dark.webp)
+
+| Phone, light, a guest                                                                  | Phone, dark, a signed-in player                                                                  |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| ![Account page of a guest on a phone, light theme](img/account-guest-phone-light.webp) | ![Account page of a signed-in player on a phone, dark theme](img/account-member-phone-dark.webp) |
+
+- Identity: a guest reads why to sign in and gets "Sign in with Google". A signed-in player gets the nickname with its form, a link to the public profile and "Sign out"; the page title is the nickname.
+- Guest code: the code with "Copy code", and a form for a code from another device. For a guest it restores that identity on this device; for a signed-in player it links the code to the account.
+- Appearance: the same System, Light, Dark control as the account menu.
+- Online: a rating tile per speed (with the place for a signed-in player, when the server reports it), the record as four tiles, the three most played opponents and a link to My games.
+- On this device: the record of games against the computer, with a link to those games.
+- Start over: a new guest identity for a guest, deleting the account for a signed-in player. Both keep their existing confirmation.
+- Desktop has two columns; a phone stacks the cards with the identity and the code first.
+
+### Rules
+
+`/rules` · [#304](https://github.com/fortemate/dicechess-play/issues/304)
+
+![Rules on desktop, light theme](img/rules-desktop-light.webp)
+
+| Desktop, dark                                                | Phone, light                                                 | Phone, dark                                                |
+| ------------------------------------------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| ![Rules on desktop, dark theme](img/rules-desktop-dark.webp) | ![Rules on a phone, light theme](img/rules-phone-light.webp) | ![Rules on a phone, dark theme](img/rules-phone-dark.webp) |
+
+- A restyle only. The wording, the anchors and the page metadata do not change.
+- The images shorten the later sections to one paragraph each. The page keeps their full text.
+- The lead paragraph is followed by an illustration of one roll, then "The game at a glance" as four numbered cards.
+- Each section has a serif heading. A list whose items begin with a bold statement becomes call-out rows.
+- Desktop: the table of contents stays beside the article while it scrolls, marks the section being read and ends with "Play a game".
+- Phone: "Play a game" comes right after the lead, then the contents as a collapsed "On this page".
+- The page ends with the call to action and its two buttons.
+
 ## Not designed yet
 
-[#266](https://github.com/fortemate/dicechess-play/issues/266) designs these in the same visual language before any implementation work is filed for them:
+Two tabs of Arena appear in the images without a design of their own: "Tournaments" and "Matches". They are later work, and no issue covers them yet.
 
-- the account page (`/me`);
-- My games (`/games`);
-- the replay pages (`/games/[id]` and `/replay/[id]`), including whether they become one;
-- the rules page restyle;
-- the Finished tab of Arena: what it lists, how a row leads to the replay, and which play-api listing it needs.
-
-Two more tabs of Arena appear in the images without a design of their own: "Tournaments" and "Matches". They are later work, and no issue covers them yet.
+The screens that [#266](https://github.com/fortemate/dicechess-play/issues/266) designed (the account page, My games, the replay, the rules page and the Finished tab of Arena) are in [Screens](#screens).
 
 ## About the images
 
 - The images are exports of the design canvas at 1440 px (desktop) and 390 px (phone). Colours in them are compressed; take values from the token tables, not from an image.
-- The data in them is illustrative. Names of bots and players are placeholders, and ratings and game counts were rewritten for the export. They do not describe real participants.
+- The data in them is illustrative. Names of bots and players are placeholders, and ratings and game counts are invented or were rewritten for the export. They do not describe real participants.
 - Four other palettes were drawn before "Table green" was chosen. They are not part of this reference.
 - The canvas remains the source the images were exported from. If a screen changes there, its image and its notes here are updated in the same pull request as the change of scope in the sub-issue.
