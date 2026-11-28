@@ -7,7 +7,7 @@
  * choice has to survive the reload it most often precedes (a PWA service-worker update, a
  * refresh to unstick a socket), or the page would jump to the successor the visitor just refused.
  *
- * sessionStorage, deliberately, exactly as `showcaseSeat.ts` reasons about the seat credential:
+ * sessionStorage, deliberately:
  * it is scoped to this tab, so a second tab watching the same chain keeps following, and it dies
  * with the tab, so a decision about one afternoon's game is not remembered forever. Every access
  * is guarded — a sandboxed frame or a privacy mode throws on the accessor itself — and without

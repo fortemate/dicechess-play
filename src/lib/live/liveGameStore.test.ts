@@ -979,8 +979,8 @@ describe('LiveGameStore connection feedback (issue #76)', () => {
 		expect(live.pendingPromotion).not.toBeNull();
 
 		// The bishop's die is free, but the turn cannot continue around the unfinished pawn move: it
-		// would go out one move short and be rejected (the showcase table lost a game this way while
-		// it had no promotion chooser).
+		// would go out one move short and be rejected (a game was lost this way on a board that had
+		// no promotion chooser).
 		live.handleBoardMove('d7', 'e8');
 		expect(live.currentDice.filter((d) => d.used)).toHaveLength(1); // only the pawn's die
 		expect(submittedTurns()).toEqual([]);

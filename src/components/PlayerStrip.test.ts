@@ -64,7 +64,7 @@ describe('PlayerStrip', () => {
 		}
 	});
 
-	it('renders the dense phone row only when asked for (showcase table)', () => {
+	it('renders the dense phone row only when asked for', () => {
 		const regular = render(PlayerStrip, { name: 'BraveDie', sub: 'player' });
 		expect(regular.container.firstElementChild?.className).toMatch(/\bmin-h-14\b/);
 		expect(regular.container.firstElementChild?.className).not.toMatch(/\bmin-h-12\b/);

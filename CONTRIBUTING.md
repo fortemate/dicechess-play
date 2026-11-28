@@ -40,7 +40,7 @@ work thrown away.
 
 Catalogs are split per surface on purpose: parallel migration PRs each touch their own JSON
 file and therefore never conflict. Pick the namespace matching the surface you are migrating
-(`game`, `nav`, `lobby`, `games`, `bots`, `profile`, `leaderboard`, `rules`, or `common` for
+(`game`, `nav`, `arena`, `play`, `games`, `bots`, `profile`, `leaderboard`, `rules`, or `common` for
 components shared across surfaces). `messages/en.json` is the catch-all and must stay **last**
 in `pathPattern` — inlang tooling writes exported messages back to the last entry.
 

@@ -68,8 +68,9 @@ jobs:
           # Previews point at the SAME play-api as production. In practice, though, production's
           # PLAY_CORS_ORIGINS is pinned to https://fortemate.com (measured: a preview origin gets no
           # Access-Control-Allow-Origin at all), so the browser blocks every play-api call from a
-          # preview. A preview therefore reviews /play — the client-side vs-bot surface, and the one
-          # that broke in #185 — while /lobby, /live, /bots, /leaderboard, the server half of /games
+          # preview. A preview therefore reviews /play and /practice — setting up and playing a game
+          # against a starter bot in the browser, the surface that broke in #185 — while /arena,
+          # /live/[id], the bot profiles, /leaderboard, the server half of /games
           # and finished-game recording stay empty on it.
           #
           # Widening that is a play-api change, not a knob here: Cors.policy matches origins by

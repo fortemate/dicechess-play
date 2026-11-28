@@ -399,12 +399,14 @@
 			>
 				{m.rules_cta_play_now()}
 			</a>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the tab of open tables -->
 			<a
-				href={resolve('lobby')}
+				href="{resolve('/play')}?tab=table"
 				class="rounded-xl border border-border px-5 py-2.5 text-sm font-bold text-content-muted transition-colors hover:border-primary hover:text-content"
 			>
 				{m.rules_cta_play_human()}
 			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 	</section>
 </article>

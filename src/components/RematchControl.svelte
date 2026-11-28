@@ -157,12 +157,14 @@
 			<p class="text-center text-sm text-content-muted" role="status">
 				{closedMessage}
 			</p>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the tab of open tables -->
 			<a
-				href={resolve('lobby')}
+				href="{resolve('/play')}?tab=table"
 				class="w-full rounded-xl bg-primary py-2.5 text-center font-bold text-primary-content shadow-md transition-colors hover:bg-primary-hover"
 			>
 				Find another game →
 			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 	{/if}
 </div>

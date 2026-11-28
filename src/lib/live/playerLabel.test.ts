@@ -10,7 +10,6 @@ import {
 	seatProfileHref,
 	seatRating,
 	seekOffer,
-	showcaseBottomPlayerName,
 } from './playerLabel';
 import type { Players, Seek } from './liveTypes';
 
@@ -119,30 +118,6 @@ describe('a registered player is not a guest (#194 step 4)', () => {
 
 	it('keeps a bot a bot regardless', () => {
 		expect(seatDisplaySub(named('QuietRook'), 'Black', false)).toBe('bot · black');
-	});
-});
-
-describe('showcaseBottomPlayerName', () => {
-	it('shows a registered player by nickname', () => {
-		const players: Players = {
-			white: { kind: 'Bot', name: 'rpi3 hunter' },
-			black: { kind: 'Human', name: 'RollingDice', rating: 1862 },
-		};
-		expect(showcaseBottomPlayerName(players, 'Black')).toBe('RollingDice');
-	});
-
-	it('falls back to "You (White)" or "You (Black)" for an anonymous guest', () => {
-		const guestBlack: Players = {
-			white: { kind: 'Bot', name: 'rpi3 hunter' },
-			black: { kind: 'Human', name: null },
-		};
-		const guestWhite: Players = {
-			white: { kind: 'Human', name: null },
-			black: { kind: 'Bot', name: 'rpi3 hunter' },
-		};
-		expect(showcaseBottomPlayerName(guestBlack, 'Black')).toBe('You (Black)');
-		expect(showcaseBottomPlayerName(guestWhite, 'White')).toBe('You (White)');
-		expect(showcaseBottomPlayerName(null, 'White')).toBe('You (White)');
 	});
 });
 

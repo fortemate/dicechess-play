@@ -49,7 +49,7 @@
 	"rules_draws_auto_title": "Automatic draws",
 	"rules_draws_auto_p1": "A game is drawn automatically after {#b}100 consecutive single moves with no capture and no pawn move{/b} — the Dice Chess analogue of chess's 50-move rule, counted in individual moves (of which each turn has up to three), so it arrives sooner than a chess player might expect. An extreme game-length safety cap also exists, far beyond any real game.",
 	"rules_draws_auto_p2": "There is {#b}no draw by repetition{/b} and {#b}no insufficient-material rule{/b} — a lone king can still win on time.",
-	"rules_time_li1": "Live games are played with a clock. The lobby offers blitz (3+2, 5+3, 5+5, 5\u00a0min) and rapid (10+5, 10+10, 15+10, 10\u00a0min) controls.",
+	"rules_time_li1": "Live games are played with a clock. Play offers blitz (3+2, 5+3, 5+5, 5\u00a0min) and rapid (10+5, 10+10, 15+10, 10\u00a0min) controls.",
 	"rules_time_li2": "The increment is added {#b}once per completed turn{/b}, not per move within it.",
 	"rules_time_li3": "Forced passes are instant and free — a passed turn costs no time.",
 	"rules_time_li4": "Thinking about a draw offer runs your clock, like any other decision.",

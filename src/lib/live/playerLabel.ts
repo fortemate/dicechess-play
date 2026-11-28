@@ -99,16 +99,6 @@ export function seekOffer(seek: Seek): { name: string; bot: boolean } {
 }
 
 /**
- * Board-strip name for the seated human player on the showcase table.
- * A registered player shows their nickname; an anonymous guest shows "You (White)" or "You (Black)".
- */
-export function showcaseBottomPlayerName(players: Players | null | undefined, seat: Seat): string {
-	const name = publicPlayer(players, seat)?.name;
-	if (name) return name;
-	return `${m.common_player_you()} (${SEAT_LABELS[seat]})`;
-}
-
-/**
  * Public profile link for a registered human participant, or undefined for bots and anonymous guests (#213).
  */
 export function seatProfileHref(

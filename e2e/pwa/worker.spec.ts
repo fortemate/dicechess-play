@@ -53,8 +53,10 @@ test('a new production build waits until the active practice game ends', async (
 	page,
 	request,
 }) => {
-	await controlled(page, '/practice');
-	await page.getByRole('button', { name: 'Start game', exact: true }).click();
+	// A game against a starter bot is set up on Play and played at /practice.
+	await controlled(page, '/play');
+	await page.getByRole('button', { name: 'Start game', exact: true }).first().click();
+	await expect(page).toHaveURL(/\/practice$/);
 	await expect(page.locator('cg-board')).toBeVisible();
 	await page.evaluate(() => {
 		sessionStorage.setItem('pwa-reload-count', '0');

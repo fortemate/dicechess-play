@@ -9,7 +9,6 @@
 			"./messages/home.{locale}.json",
 			"./messages/nav.{locale}.json",
 			"./messages/game.{locale}.json",
-			"./messages/lobby.{locale}.json",
 			"./messages/games.{locale}.json",
 			"./messages/bots.{locale}.json",
 			"./messages/play.{locale}.json",
