@@ -201,5 +201,13 @@ for (const [from, to, heading] of [
 		await page.goto(from);
 		await expect(page).toHaveURL(to);
 		await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+		// The heading of Play is the same on every tab: the tab itself says where one landed.
+		if (from === '/live') {
+			await expect(
+				page
+					.getByRole('navigation', { name: 'Ways to play' })
+					.getByRole('link', { name: 'A friend, by link' }),
+			).toHaveAttribute('aria-current', 'page');
+		}
 	});
 }
