@@ -59,9 +59,11 @@ describe('deviceClock', () => {
 		expect(deviceClock({ time_limit: 0, time_bonus: 3 })).toBe('No clock');
 	});
 
-	it('writes minutes and the increment in seconds', () => {
-		expect(deviceClock({ time_limit: 300, time_bonus: 3 })).toBe('5 + 3');
-		expect(deviceClock({ time_limit: 90, time_bonus: null })).toBe('1.5 + 0');
+	it('writes the stored limit as minutes and the increment as seconds', () => {
+		// The units the practice game saves: `time_limit` in minutes, `time_bonus` in seconds.
+		expect(deviceClock({ time_limit: 5, time_bonus: 3 })).toBe('5 + 3');
+		expect(deviceClock({ time_limit: 1, time_bonus: null })).toBe('1 + 0');
+		expect(deviceClock({ time_limit: 10, time_bonus: 5 })).toBe('10 + 5');
 	});
 });
 

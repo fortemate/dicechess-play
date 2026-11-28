@@ -64,7 +64,7 @@ describe('game page — a game saved on the device', () => {
 	});
 
 	it('says how it ended, when, against whom and on what clock', async () => {
-		db.getLocalGame.mockResolvedValue({ ...RECORD, time_limit: 300, time_bonus: 3 });
+		db.getLocalGame.mockResolvedValue({ ...RECORD, time_limit: 5, time_bonus: 3 });
 		const view = render(GamePage);
 
 		await view.findByRole('heading', { level: 2 });

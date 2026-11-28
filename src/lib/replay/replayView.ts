@@ -36,11 +36,11 @@ export function deviceHeadline(record: Pick<LocalGameRecord, 'result' | 'player_
 	return won ? m.games_replay_you_won() : m.games_replay_you_lost();
 }
 
-/** "5 + 3" from the seconds a device game stored, or "No clock". */
+/** "5 + 3", or "No clock". A device game stores its limit in minutes and its increment in
+ * seconds, as the practice game keeps them (`playWithBotStore`). */
 export function deviceClock(record: Pick<LocalGameRecord, 'time_limit' | 'time_bonus'>): string {
 	if (!record.time_limit) return m.games_replay_no_clock();
-	const minutes = Math.round((record.time_limit / 60) * 10) / 10;
-	return m.games_replay_clock({ minutes, increment: record.time_bonus ?? 0 });
+	return m.games_replay_clock({ minutes: record.time_limit, increment: record.time_bonus ?? 0 });
 }
 
 /** The seats that are bots, White first: the ones a visitor can be offered to challenge. */
