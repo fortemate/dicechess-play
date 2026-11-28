@@ -6,6 +6,21 @@
 	"rules_og_title": "Dice Chess Rules — How to Play",
 	"rules_og_description": "Roll three dice, make up to three moves, capture the king. The complete rules of Dice Chess, as enforced by our open-source engine.",
 	"rules_toc_label": "Table of contents",
+	"rules_toc_heading": "On this page",
+	"rules_toc_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} section",
+				"countPlural=other": "{count} sections"
+			}
+		}
+	],
+	"rules_toc_play": "Play a game",
+	"rules_roll_alt": "Three dice showing a pawn, a knight and a bishop",
+	"rules_roll_title": "Pawn, knight, bishop",
+	"rules_roll_text": "One roll, up to three moves: one by a pawn, one by a knight, one by a bishop.",
 	"rules_intro_p1": "Dice Chess is chess with the fog of luck rolled in: three dice decide which pieces you may move, and the game ends the moment a king is captured. You keep all of your chess instincts — and learn where they betray you. A game takes minutes, and you can {#link}play one right now, free, no sign-up{/link}.",
 	"rules_section_glance_title": "The game at a glance",
 	"rules_section_dice_title": "The three dice",
