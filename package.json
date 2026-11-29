@@ -59,7 +59,7 @@
 		"@tailwindcss/vite": "^4.3.5",
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.4.2",
-		"@tsconfig/svelte": "^5.0.8",
+		"@tsconfig/svelte": "^5.0.9",
 		"@types/node": "^26.6.6",
 		"@vite-pwa/sveltekit": "^2.0.4",
 		"@vitest/coverage-v8": "^5.1.2",
