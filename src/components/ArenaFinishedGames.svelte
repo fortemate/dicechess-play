@@ -149,8 +149,9 @@
 						class="text-sm text-content-muted tabular-nums max-xl:hidden xl:col-start-5 xl:row-start-1"
 					>
 						{#if rounds === null}
-							<span aria-label={m.arena_finished_unknown_label()}>{m.arena_finished_unknown()}</span
-							>
+							<span aria-label={m.arena_finished_unknown_label()}>
+								{m.arena_finished_unknown()}
+							</span>
 						{:else}
 							{rounds}
 						{/if}

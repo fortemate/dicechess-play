@@ -59,20 +59,26 @@
 			{#if isPlayer}
 				<a
 					href={resolve('/players/[nickname]', { nickname: row.name })}
-					class="font-semibold text-content hover:underline">{row.name}</a
+					class="font-semibold text-content hover:underline"
 				>
+					{row.name}
+				</a>
 			{:else}
 				<a
 					href={resolve('/bots/[team]/[name]', { team: row.team ?? '', name: row.name })}
-					class="font-semibold text-content hover:underline">{row.team} {row.name}</a
+					class="font-semibold text-content hover:underline"
 				>
+					{row.team}
+					{row.name}
+				</a>
 				<Tag>{m.leaderboard_tag_bot()}</Tag>
 			{/if}
 			{#if isNewcomer(row)}
 				<span
 					class="inline-flex shrink-0 items-center rounded-md border border-border-strong px-1.5 text-xs font-semibold text-content"
-					>{m.leaderboard_new()}</span
 				>
+					{m.leaderboard_new()}
+				</span>
 			{/if}
 			{#if isMe}<Tag tone="accent">{m.common_rating_you()}</Tag>{/if}
 		</span>

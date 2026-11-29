@@ -29,9 +29,9 @@
 			<span class="block">{m.game_rating_casual()}</span>
 		{/if}
 		{#if outcome.kind === 'waiting'}
-			<span class="animate-pulse font-normal text-content-muted italic"
-				>{m.game_rating_updating()}</span
-			>
+			<span class="animate-pulse font-normal text-content-muted italic">
+				{m.game_rating_updating()}
+			</span>
 		{:else if outcome.kind === 'moved'}
 			{@const shown = ratingDeltaDisplay(outcome.change)}
 			<span class="text-content-muted">{shown.from} → {shown.to}</span>
@@ -51,17 +51,17 @@
 		{/if}
 		{#if showDetails && outcome.kind !== 'waiting' && details}
 			{#if details.ratingDomain === 'competitive'}
-				<span class="block font-normal text-content-muted"
-					>{m.game_rating_competitive_explanation()}</span
-				>
+				<span class="block font-normal text-content-muted">
+					{m.game_rating_competitive_explanation()}
+				</span>
 			{:else if details.ratingDomain === 'training'}
-				<span class="block font-normal text-content-muted"
-					>{m.game_rating_training_explanation()}</span
-				>
+				<span class="block font-normal text-content-muted">
+					{m.game_rating_training_explanation()}
+				</span>
 			{:else if details.ratingDomain === 'casual' || details.outcome === 'casual'}
-				<span class="block font-normal text-content-muted"
-					>{m.game_rating_casual_explanation()}</span
-				>
+				<span class="block font-normal text-content-muted">
+					{m.game_rating_casual_explanation()}
+				</span>
 			{/if}
 			{#if details.outcome === 'applied'}
 				<span class="block font-normal text-content-muted">{m.game_rating_applied()}</span>
@@ -73,9 +73,9 @@
 				<span class="block font-normal text-content-muted">{m.game_rating_details_unknown()}</span>
 			{/if}
 			{#if details.reason}
-				<span class="block font-normal text-content-muted"
-					>{m.game_rating_reason({ reason: details.reason })}</span
-				>
+				<span class="block font-normal text-content-muted">
+					{m.game_rating_reason({ reason: details.reason })}
+				</span>
 			{/if}
 			{#if details.ratingDomain === 'training'}
 				{#if reference && (reference.source === 'anchor' || reference.source === 'bot_rating')}
@@ -89,19 +89,19 @@
 						})}
 					</span>
 					{#if reference.anchorSetVersion != null}
-						<span class="block font-normal text-content-muted"
-							>{m.game_rating_reference_version({ version: reference.anchorSetVersion })}</span
-						>
+						<span class="block font-normal text-content-muted">
+							{m.game_rating_reference_version({ version: reference.anchorSetVersion })}
+						</span>
 					{/if}
 					{#if reference.epoch != null}
-						<span class="block font-normal text-content-muted"
-							>{m.game_rating_reference_epoch({ epoch: reference.epoch })}</span
-						>
+						<span class="block font-normal text-content-muted">
+							{m.game_rating_reference_epoch({ epoch: reference.epoch })}
+						</span>
 					{/if}
 				{:else}
-					<span class="block font-normal text-content-muted"
-						>{m.game_rating_reference_unknown()}</span
-					>
+					<span class="block font-normal text-content-muted">
+						{m.game_rating_reference_unknown()}
+					</span>
 				{/if}
 			{/if}
 		{/if}

@@ -147,9 +147,9 @@
 	>
 		<path d="M19 12H6M11 6l-6 6 6 6" />
 	</svg>
-	<span class={compact ? 'hidden' : 'max-sm:hidden'} aria-hidden="true"
-		>{m.game_frame_leave_short()}</span
-	>
+	<span class={compact ? 'hidden' : 'max-sm:hidden'} aria-hidden="true">
+		{m.game_frame_leave_short()}
+	</span>
 {/snippet}
 
 <div

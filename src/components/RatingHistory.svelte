@@ -171,9 +171,9 @@
 				bind:value={selected}
 				class="min-h-11 max-w-full min-w-0 cursor-pointer rounded-control border border-border-strong bg-surface px-3 text-sm font-semibold text-content focus-visible:focus-ring"
 			>
-				{#if requested && !selectedListed}<option value={key(requested)}
-						>{optionLabel(requested)}</option
-					>{/if}
+				{#if requested && !selectedListed}<option value={key(requested)}>
+						{optionLabel(requested)}
+					</option>{/if}
 				{#each summaries as item (key(item))}
 					<option value={key(item)}>{optionLabel(item)}</option>
 				{/each}
@@ -203,8 +203,9 @@
 				<a
 					href={resolve(`/leaderboard?${permalink}`)}
 					class="font-bold whitespace-nowrap text-highlight-content underline focus-visible:focus-ring"
-					>{m.leaderboard_snapshot_link()}</a
 				>
+					{m.leaderboard_snapshot_link()}
+				</a>
 			</div>
 			{#if snapshot.leaders.length}
 				<RatingTable

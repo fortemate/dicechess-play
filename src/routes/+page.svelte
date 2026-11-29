@@ -45,9 +45,9 @@
 <div class="tv">
 	<header class="wrap masthead">
 		<span class="brand"><BrandMark class="size-5" />{m.home_brand_name()}</span>
-		<a class="browser-link" href={resolve('/play')}
-			>{m.tv_browser()} <span aria-hidden="true">↗</span></a
-		>
+		<a class="browser-link" href={resolve('/play')}>
+			{m.tv_browser()} <span aria-hidden="true">↗</span>
+		</a>
 	</header>
 	<main>
 		<section class="wrap hero" aria-labelledby="tv-title">

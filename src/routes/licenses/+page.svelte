@@ -144,9 +144,9 @@
 		<div class="flex flex-col gap-2 text-sm">
 			<div>
 				<span class="font-semibold text-content">Copyright:</span>
-				<span class="text-content-muted"
-					>Copyright © Lichess Team (&lt;contact@lichess.org&gt;)</span
-				>
+				<span class="text-content-muted">
+					Copyright © Lichess Team (&lt;contact@lichess.org&gt;)
+				</span>
 			</div>
 			<div>
 				<span class="font-semibold text-content">License:</span>
@@ -471,14 +471,16 @@
 				class="font-semibold text-primary hover:underline"
 				href="https://github.com/fortemate/dicechess-play"
 				target="_blank"
-				rel="noopener noreferrer">https://github.com/fortemate/dicechess-play</a
+				rel="noopener noreferrer"
 			>
+				https://github.com/fortemate/dicechess-play
+			</a>
 
 			. For game rules and dialect specifications, see our
 
-			<a class="font-semibold text-primary hover:underline" href={resolve('rules')}
-				>Rules of Dice Chess</a
-			>
+			<a class="font-semibold text-primary hover:underline" href={resolve('rules')}>
+				Rules of Dice Chess
+			</a>
 
 			page.
 		</p>
