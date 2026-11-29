@@ -176,9 +176,13 @@ test('the built bundle serves the open-source licenses page on desktop', async (
 test('open-source license disclosures are reachable on mobile viewport', async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 667 });
 	await page.goto('/me');
-	await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Guest account', level: 1 })).toBeVisible();
 
-	const licenseLink = page.getByRole('link', { name: 'Open source licenses →' });
+	// The account page no longer repeats the links of the site footer (#301). The footer is on
+	// every page of the site, above the bottom bar of a phone, and it is what must stay reachable.
+	const licenseLink = page
+		.getByRole('contentinfo')
+		.getByRole('link', { name: 'Open source licenses', exact: true });
 	await expect(licenseLink).toBeVisible();
 	await licenseLink.click();
 

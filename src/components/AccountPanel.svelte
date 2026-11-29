@@ -1,6 +1,7 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
-	// The signed-in identity block on /me (ADR-0017): nickname, rating, sign out.
+	// The identity card of a signed-in player on /me (ADR-0017, redrawn in #301): the nickname
+	// with its rename form, the competitive ratings, the public profile, the player's bots and
+	// signing out.
 	//
 	// Nickname validation is deliberately NOT duplicated here. play-api's `Nicknames.validate` owns the
 	// rules — length, allowed characters, and a reserved-word list — and it answers 400 with a
@@ -13,6 +14,8 @@
 	import CategoryRatings from './CategoryRatings.svelte';
 	import { toastStore } from '#lib/toastStore.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from './ui/Button.svelte';
+	import Card from './ui/Card.svelte';
 
 	let editing = $state(false);
 	let draft = $state('');
@@ -52,7 +55,7 @@
 				toastStore.success(m.profile_toast_nickname_updated());
 				break;
 			case 'taken':
-				error = 'That nickname is already taken.';
+				error = m.profile_account_taken();
 				break;
 			case 'invalid':
 				// play-api's own wording — it knows which rule was broken.
@@ -62,103 +65,82 @@
 				toastStore.error(m.profile_toast_signed_out());
 				break;
 			case 'unavailable':
-				error = 'Could not reach the server. Try again.';
+				error = m.profile_toast_server_unreachable();
 				break;
 		}
 	}
 </script>
 
 {#if authStore.account}
-	<div class="flex flex-col gap-3">
-		<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">Your account</h3>
-
-		<div class="flex flex-col gap-5 rounded-2xl border border-border bg-surface/60 p-5">
-			<div class="flex items-start justify-between gap-3">
-				<div class="flex min-w-0 items-center gap-3">
-					<span
-						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-content"
-						aria-hidden="true"
-					>
-						{authStore.initial}
-					</span>
-					<div class="flex min-w-0 flex-col">
-						{#if editing}
-							<form
-								onsubmit={(e) => {
-									e.preventDefault();
-									void save();
-								}}
-								class="flex items-center gap-2"
-							>
-								<input
-									bind:this={input}
-									bind:value={draft}
-									aria-label="Nickname"
-									minlength="3"
-									maxlength="24"
-									spellcheck="false"
-									autocomplete="off"
-									class="min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-content outline-none transition-colors focus:border-primary"
-								/>
-								<button
-									type="submit"
-									disabled={saving}
-									class="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-sm font-bold text-primary-content transition-colors hover:bg-primary-hover disabled:opacity-40"
-								>
-									{saving ? 'Saving' : 'Save'}
-								</button>
-								<button
-									type="button"
-									onclick={cancel}
-									class="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-bold text-content-muted transition-colors hover:text-content"
-								>
-									Cancel
-								</button>
-							</form>
-						{:else}
-							<div class="flex items-center gap-2">
-								<span class="truncate font-bold text-content">{authStore.nickname}</span>
-								<button
-									type="button"
-									onclick={startEditing}
-									class="shrink-0 text-xs font-bold text-content-muted underline transition-colors hover:text-content"
-								>
-									Rename
-								</button>
-							</div>
-						{/if}
-						<span class="text-xs text-content-muted">Signed in with Google</span>
-					</div>
-				</div>
-
-				<button
-					type="button"
-					onclick={() => void authStore.signOut()}
-					class="shrink-0 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-bold text-content-muted transition-colors hover:text-content"
-				>
-					Sign out
-				</button>
-			</div>
-
-			{#if error}
-				<p class="text-xs text-danger" role="alert">{error}</p>
-			{/if}
-
-			<!-- Sparse per-speed entries are the measured competitive ratings. The legacy scalar can
-			     be an unplayed default, so this account view uses the same honest rows as profiles. -->
-			<div class="space-y-3 border-t border-border pt-4">
-				<h4 class="text-xs font-bold uppercase tracking-wider text-content-muted">
-					{m.common_rating_competitive()}
-				</h4>
-				<CategoryRatings ratings={authStore.account.ratings ?? []} />
-			</div>
+	<Card as="section" padding="lg" aria-labelledby="account-identity" class="flex flex-col gap-4">
+		<div>
+			<p class="m-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+				{m.profile_account_identity()}
+			</p>
+			<h2 id="account-identity" class="m-0 text-lg font-bold text-content mt-1">
+				{m.profile_account_member_title()}
+			</h2>
 		</div>
 
-		<a
-			href={resolve('/players/[nickname]', { nickname: authStore.nickname ?? '' })}
-			class="text-xs font-bold text-content-muted underline transition-colors hover:text-content"
-		>
-			View public profile
-		</a>
-	</div>
+		<div class="flex flex-wrap items-center gap-3">
+			<span
+				class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary font-bold text-primary-content"
+				aria-hidden="true"
+			>
+				{authStore.initial}
+			</span>
+			{#if editing}
+				<form
+					onsubmit={(e) => {
+						e.preventDefault();
+						void save();
+					}}
+					class="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+				>
+					<input
+						bind:this={input}
+						bind:value={draft}
+						aria-label={m.profile_account_nickname()}
+						minlength="3"
+						maxlength="24"
+						spellcheck="false"
+						autocomplete="off"
+						class="min-h-11 min-w-40 flex-1 rounded-control border border-border-strong bg-surface px-3 text-content focus-visible:focus-ring"
+					/>
+					<Button type="submit" variant="primary" disabled={saving}>
+						{saving ? m.profile_account_saving() : m.profile_account_save()}
+					</Button>
+					<Button onclick={cancel}>{m.profile_account_cancel()}</Button>
+				</form>
+			{:else}
+				<span class="min-w-0 flex-1 truncate text-lg font-bold text-content">
+					{authStore.nickname}
+				</span>
+				<Button onclick={startEditing}>{m.profile_account_rename()}</Button>
+			{/if}
+		</div>
+
+		{#if error}
+			<p class="m-0 text-sm text-danger" role="alert">{error}</p>
+		{/if}
+
+		<!-- Sparse per-speed entries are the measured competitive ratings. The legacy scalar can
+		     be an unplayed default, so this account view uses the same honest rows as profiles. -->
+		<div class="flex flex-col gap-3 border-t border-border pt-4">
+			<h3 class="m-0 text-sm font-bold text-content">{m.common_rating_competitive()}</h3>
+			<CategoryRatings ratings={authStore.account.ratings ?? []} />
+		</div>
+
+		<div class="flex flex-wrap gap-2.5 border-t border-border pt-4">
+			<Button href={resolve('/players/[nickname]', { nickname: authStore.nickname ?? '' })}>
+				{m.profile_account_public_profile()}
+			</Button>
+			<Button href={resolve('/me/bots')}>{m.profile_account_my_bots()}</Button>
+			{#if authStore.account.admin === true}
+				<!-- Visibility is a courtesy only. `/me/admin/bots` still asks play-api on every write. -->
+				<Button href={resolve('/me/admin/bots')}>{m.profile_account_admin_bots()}</Button>
+			{/if}
+			<Button onclick={() => void authStore.signOut()}>{m.profile_account_sign_out()}</Button>
+		</div>
+	</Card>
 {/if}

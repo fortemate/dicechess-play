@@ -122,8 +122,10 @@ src/
 │   │                          an open table (`?tab=table`, with the wait on the board)
 │   ├── arena/                 the Arena overview (#259): one featured live game, six more, bots
 │   │                          waiting for an opponent and the top of the rating board
-│   │   └── live/              every live game (#260): a list or small boards, filters by who
-│   │                          plays and by speed, a search by name, "show more"
+│   │   ├── live/              every live game (#260): a list or small boards, filters by who
+│   │   │                      plays and by speed, a search by name, "show more"
+│   │   └── finished/          the games that ended in the last days (#305): rows that lead to
+│   │                          the replay, filtered and paged by the server
 │   ├── practice/              the board of a game against a starter bot (client-authoritative; engine
 │   │                          in a Web Worker); with no game on it, sends the visitor to /play
 │   ├── live/[id]/             server-authoritative live board (WebSocket); the watching view of a spectator
@@ -141,7 +143,8 @@ src/
 │   ├── bots/[team]/[name]/    a bot's public profile: one template shared with players/[nickname]
 │   │                          (#152, #262)
 │   ├── players/[nickname]/    a person's public profile, the same template (#207, #262)
-│   └── me/                    guest profile + restore code; W-D-L on this device + in the lobby
+│   └── me/                    the account page (#301): identity, player code, appearance, the
+│       │                      online record and the record of this device, starting over
 │       ├── bots/              signed-in author's owned-bot surface: claim with one-time Bearer
 │       │                      token, ladder/catalog/capacity, rotate token, release (#242)
 │       └── admin/bots/        administrator-only full registry: searchable inventory table, filter
@@ -162,7 +165,8 @@ src/
 │   ├── ArenaFeatured · ArenaGames · ArenaSeats · ArenaStandings — the four blocks of /arena
 │   │                          (#259); each draws what the page hands it
 │   ├── ArenaHead · ArenaPlayBar · ArenaLiveGames — the head and the phone "Play a game" bar of
-│   │                          both Arena pages; the games of /arena/live as rows or boards (#260)
+│   │                          every Arena page; the games of /arena/live as rows or boards (#260)
+│   ├── ArenaFinishedGames     the games of /arena/finished as rows (#305)
 │   ├── PlayFriend · PlayTables · OpenTableWaiting — the friend tab and the open-table tab of
 │   │                          /play (#258), and the wait at one's own table on the game frame
 │   ├── PlayBots               the bot tab of /play (#257): the one list of bots, its filters and
@@ -173,7 +177,7 @@ src/
 │   ├── WatchActions · WatchOtherGames  the watching view of a live game (#263): flip, share, other games
 │   ├── GamesFilterBar · WdlBar · WdlCounts   the filters of My games (#302) and the win-draw-loss marks
 │   ├── Profile · ProfileView  the one public profile of a bot or a person (#262): the reader and the template
-│   │                     WdlSummaryCard · MiniBoard · GameSetupPanel
+│   │                     RecordTiles · MiniBoard · GameSetupPanel
 │   │                     ToastContainer
 │   ├── AdminBotsFilterBar · AdminBotsInventory · AdminBotDetailDrawer — /me/admin/bots
 │   │                          inventory, pure filter bar, and action drawer (#47)
@@ -211,6 +215,8 @@ src/
 │   │                          pure rule); arenaFeed — the polling that keeps the overview current (#259)
 │   │                          liveGames — order and filters of the full list, pure; liveGamesFeed —
 │   │                          one read of the listing at a time, nothing per game (#260)
+│   │                          finishedGames — the mirror of play-api GET /games/finished and its
+│   │                          filters; finishedGamesFeed — the pages on screen (#305)
 │   ├── play/                  botList — starter bots, catalog bots and bots at an open table as
 │   │                          one list; which are "Ready now"; filters; the bot of a link (#257)
 │   ├── rules/                 seo.ts — shared origins for the prerendered rules page's absolute

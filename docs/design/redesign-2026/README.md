@@ -233,7 +233,8 @@ Each section shows the desktop and the phone layout. Where a section has both th
 - The tab explains the flow in three steps and uses the shared setup panel. Neither side needs an account.
 - Games by link are casual. The panel says so, and points to an open table for a rated game against a person.
 - "Create game" opens the board at once in the waiting state: the invitation link, "Copy link", "Share" where the device supports it, a "not joined yet" status and "Cancel this game". The clocks are shown but do not run until the friend sits down.
-- The waiting state as drawn needs play-api to hold a game by link until both players have joined ([play-api#334](https://github.com/fortemate/dicechess-play-api/issues/334)). Until then the game starts by itself a few seconds after it is created, so [#256](https://github.com/fortemate/dicechess-play/issues/256) shows the invitation on a board that is already running, says so, and offers "Hide the link" instead of the status and the cancellation. [#276](https://github.com/fortemate/dicechess-play/issues/276) builds the state as drawn.
+- The waiting state rests on play-api holding a game by link until both players have joined ([play-api#334](https://github.com/fortemate/dicechess-play-api/issues/334)); [#276](https://github.com/fortemate/dicechess-play/issues/276) builds it as drawn, with the time the friend has left in the status line. A server without that phase starts the game a few seconds after it is created; against it the board keeps the behaviour of [#256](https://github.com/fortemate/dicechess-play/issues/256): the invitation on a board that is already running, saying so, with "Hide the link" instead of the status and the cancellation.
+- If the game ends before the friend sits down (the time to join ran out, or the friend cancelled), the board says that the game did not start and offers a new link. A link whose game was cancelled or expired says that the game is no longer available.
 - The images show a placeholder where the seat token of the link would be.
 
 ### Play: anyone, at an open table
@@ -358,8 +359,9 @@ Each section shows the desktop and the phone layout. Where a section has both th
 - A row: White and Black with their tags and ratings, the result in words with how the game ended, the speed, the number of turns and when it ended. The winner's name is bold and the other name is muted; the words carry the meaning.
 - The whole row leads to the replay of that game.
 - Filters: all games, with a human, bots only; speed; result; search by name. The footer says how many are shown and offers "Show 25 more".
-- Phone: a row keeps both names with "won" or "draw" beside them, the speed and when it ended. Speed, result and search are behind "Filters".
-- The listing does not exist in play-api yet ([play-api#343](https://github.com/fortemate/dicechess-play-api/issues/343)). The tab is built after it.
+- Phone and anything narrower than 1280 px: a row keeps both names with "won" or "draw" beside them, the speed and when it ended. The filters stay visible, as on the live games page; the "Filters" button of the image is not built.
+- As built, a row has no "Replay" column and no "BOT" tag (the whole row is the link, and a person is the one tagged), and "Ended" is a date and a time rather than "2 min ago", because the list does not refresh itself.
+- The listing is play-api's `GET /games/finished` ([play-api#343](https://github.com/fortemate/dicechess-play-api/issues/343)): the server sets the window, the order, the filters and the paging.
 
 ### Replay
 

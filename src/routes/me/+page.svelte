@@ -1,5 +1,13 @@
 <script lang="ts">
-	/* eslint-disable local/no-untranslated-text -- i18n debt: not yet migrated (#8) */
+	// The account page (#301): who the visitor is on this site and what they have played.
+	//
+	// A guest is the default, and everything here works without an account: the player code that
+	// is their identity, the record of the games on this device and their online record. Signing
+	// in adds a nickname, ratings, linked player codes and the way to delete the account.
+	//
+	// The page is laid out as cards in two columns: identity, codes and appearance on the left,
+	// the two records and the way to start over on the right. On a narrow screen they stack with
+	// the identity and the code first.
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { localGamesStore } from '#lib/stores/localGamesStore.svelte.js';
@@ -11,15 +19,18 @@
 	import { isLiveEnabled } from '#lib/live/liveApi.js';
 	import { toastStore } from '#lib/toastStore.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { buildPlayerRecord, totalGames, winRate } from '#lib/stats/playerRecord.js';
+	import { buildPlayerRecord, totalGames } from '#lib/stats/playerRecord.js';
 	import { aggregateOpponents, opponentLabel, opponentVsQuery } from '#lib/stats/lobbyRecord.js';
 	import { vsParamValue } from '#lib/games/gamesFilters.js';
-	import WdlBar from '../../components/WdlBar.svelte';
-	import WdlCounts from '../../components/WdlCounts.svelte';
-	import WdlSummaryCard from '../../components/WdlSummaryCard.svelte';
 	import AccountPanel from '../../components/AccountPanel.svelte';
 	import GuestLinkPanel from '../../components/GuestLinkPanel.svelte';
 	import DeleteAccountPanel from '../../components/DeleteAccountPanel.svelte';
+	import RecordTiles from '../../components/RecordTiles.svelte';
+	import Button from '../../components/ui/Button.svelte';
+	import Card from '../../components/ui/Card.svelte';
+	import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+	import { themeStore } from '#lib/stores/themeStore.svelte.js';
+	import { APPEARANCE_PREFERENCES, type AppearancePreference } from '#lib/appearance.js';
 	import { authStore } from '#lib/authStore.svelte.js';
 
 	let guestId = $state('');
@@ -96,300 +107,271 @@
 		playerOpponentsStore.reset();
 		void playerOpponentsStore.load();
 	}
+
+	// How many opponents each record names before sending the visitor to My games for the rest.
+	const TOP_OPPONENTS = 3;
+	const topOnline = $derived(
+		[...onlineStore.opponents].sort((a, b) => b.games - a.games).slice(0, TOP_OPPONENTS),
+	);
+	const topDevice = $derived(
+		[...record.perBot].sort((a, b) => totalGames(b) - totalGames(a)).slice(0, TOP_OPPONENTS),
+	);
+
+	const signedIn = $derived(authStore.status === 'signed-in');
+
+	// Keyed by the preference type: a choice added to the model without a label is a type error.
+	const APPEARANCE_LABELS: Record<AppearancePreference, () => string> = {
+		system: m.nav_theme_system,
+		light: m.nav_theme_light,
+		dark: m.nav_theme_dark,
+	};
+	const appearances = $derived(
+		APPEARANCE_PREFERENCES.map((value) => ({ value, label: APPEARANCE_LABELS[value]() })),
+	);
+
+	const LABEL = 'm-0 text-xs font-bold tracking-widest text-content-muted uppercase';
+	const H2 = 'm-0 mt-1 text-lg font-bold text-content';
+	const FIELD =
+		'min-h-11 min-w-40 flex-1 rounded-control border border-border-strong px-3 font-mono text-sm text-content focus-visible:focus-ring';
 </script>
 
-<section class="flex flex-col gap-8">
-	<div class="flex flex-col gap-1">
-		<h1 class="text-2xl font-bold text-content">Your profile</h1>
-		<p class="text-sm text-content-muted">Your record against bots and lobby opponents.</p>
-	</div>
-
-	<AccountPanel />
-
-	{#if authStore.status === 'signed-in'}
+{#snippet opponentRow(
+	href: string,
+	name: string,
+	counts: { wins: number; draws: number; losses: number },
+	games: number,
+)}
+	<li class="border-t border-border">
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the caller passes a resolved path -->
 		<a
-			href={resolve('me/bots')}
-			class="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface/60 p-5 transition-colors hover:border-primary/50 hover:bg-surface-hover/60"
+			{href}
+			class="flex min-h-12 flex-wrap items-center justify-between gap-x-3 py-1.5 text-content no-underline hover:bg-surface-hover focus-visible:focus-ring"
 		>
-			<span class="flex flex-col gap-1">
-				<span class="font-bold text-content">My bots</span>
-				<span class="text-sm text-content-muted">Claim and manage the bots you own.</span>
+			<span class="min-w-0 truncate font-semibold">{name}</span>
+			<span class="text-sm text-content-muted tabular-nums">
+				{m.profile_account_games({ count: games })} ·
+				{m.profile_account_opponent_record(counts)}
 			</span>
-			<span class="shrink-0 font-bold text-primary" aria-hidden="true">→</span>
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</li>
+{/snippet}
 
-		{#if authStore.account?.admin === true}
-			<!-- Visibility is a courtesy only. `/me/admin/bots` still asks play-api on every write. -->
-			<a
-				href={resolve('me/admin/bots')}
-				class="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/10 p-5 transition-colors hover:border-primary hover:bg-primary/15"
-			>
-				<span class="flex flex-col gap-1">
-					<span class="font-bold text-content">Administer bots</span>
-					<span class="text-sm text-content-muted">View and recover every registered bot.</span>
-				</span>
-				<span class="shrink-0 font-bold text-primary" aria-hidden="true">→</span>
-			</a>
-		{/if}
-	{/if}
-
-	{#if authStore.status === 'signed-out' && authStore.canSignIn}
-		<!-- A CTA, not a gate: everything below this works exactly the same without an account. The
-		     offer names what signing in adds, so it reads as an option rather than a nag. -->
-		<div
-			class="flex flex-col items-start gap-3 rounded-2xl border border-border bg-surface/40 p-5 sm:flex-row sm:items-center sm:justify-between"
-		>
-			<p class="text-sm text-content-muted">
-				Sign in to get a rating and a place on the leaderboard, keep your history across devices,
-				and manage your own bots. Playing stays free either way — no account required.
-			</p>
-			<button
-				type="button"
-				onclick={() => authStore.signIn()}
-				class="shrink-0 rounded-xl bg-primary px-5 py-2.5 font-bold text-primary-content shadow-lg shadow-primary/30 transition-colors hover:bg-primary-hover"
-			>
-				Sign in with Google
-			</button>
-		</div>
-	{/if}
-
-	<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">On this device</h3>
-
-	{#if !localGamesStore.loaded && !localGamesStore.error}
-		<div class="h-32 rounded-2xl bg-surface/40 border border-border animate-pulse"></div>
-	{:else if localGamesStore.error && overallTotal === 0}
-		<div class="rounded-2xl border border-danger/30 bg-danger/10 p-6 text-center text-danger">
-			Couldn't load your record: {localGamesStore.error}
-		</div>
-	{:else if overallTotal === 0}
-		<div
-			class="rounded-2xl border border-border bg-surface/40 p-6 flex flex-col items-center gap-3 text-center"
-		>
-			<p class="text-content-muted">You haven't played any games yet.</p>
-			<a
-				href={resolve('play')}
-				class="px-5 py-2.5 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
-			>
-				Play your first game →
-			</a>
-		</div>
-	{:else}
-		<WdlSummaryCard counts={record.overall} />
-
-		<div class="flex flex-col gap-2">
-			<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">By opponent</h3>
-			{#each record.perBot as bot (bot.algorithm)}
-				<a
-					href={resolve(
-						`games?vs=${encodeURIComponent(vsParamValue({ kind: 'local', algorithm: bot.algorithm }))}`,
-					)}
-					class="rounded-xl border border-border bg-surface/40 hover:bg-surface-hover/60 hover:border-primary/50 p-4 flex flex-col gap-2 transition-colors"
-				>
-					<div class="flex items-center justify-between gap-3">
-						<span class="font-bold text-content truncate min-w-0">{bot.label}</span>
-						<div class="flex items-center gap-3 shrink-0">
-							<WdlCounts counts={bot} />
-							<span class="font-mono text-sm font-bold text-content tabular-nums w-12 text-right">
-								{Math.round(winRate(bot) * 100)}%
-							</span>
-						</div>
-					</div>
-					<WdlBar counts={bot} />
-				</a>
-			{/each}
-		</div>
-	{/if}
-
-	<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">Online</h3>
-
-	{#if !isLiveEnabled()}
-		<div class="rounded-2xl border border-border bg-surface p-6 text-center text-content-muted">
-			Online games need a configured play server (<code class="font-mono text-xs">
-				VITE_PLAY_API_URL
-			</code>) — not available in this build.
-		</div>
-	{:else}
-		{#if onlineStore.error}
-			<div
-				class="rounded-xl border border-danger/30 bg-danger/10 p-3 text-center text-xs text-danger"
-			>
-				{onlineStore.error}
-			</div>
-		{/if}
-
-		{#if !onlineStore.loaded && !onlineStore.error}
-			<div class="h-32 rounded-2xl bg-surface/40 border border-border animate-pulse"></div>
-		{:else if onlineStore.error}
-			<!-- The error banner above already says everything — a failed fetch must never also claim
-			     "you haven't played any lobby games", which could be flatly false for this guest. -->
-		{:else if lobbyTotal === 0}
-			<div
-				class="rounded-2xl border border-border bg-surface/40 p-6 flex flex-col items-center gap-3 text-center"
-			>
-				<p class="text-content-muted">You haven't played anyone online yet.</p>
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the tab of open tables -->
-				<a
-					href="{resolve('/play')}?tab=table"
-					class="px-5 py-2.5 rounded-xl bg-primary text-primary-content font-bold shadow-lg shadow-primary/30 hover:bg-primary-hover transition-colors"
-				>
-					Find a game →
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			</div>
-		{:else}
-			<WdlSummaryCard counts={lobbyOverall} />
-
-			<div class="flex flex-col gap-2">
-				<h4 class="text-sm font-bold uppercase tracking-wider text-content-muted">By opponent</h4>
-				{#each onlineStore.opponents as opp (opponentVsQuery(opp))}
-					<!-- Linking a union row is valid again since #229: /games reads the same identity
-					     as this section, so the filtered list matches what the row claims. -->
-					<a
-						href={resolve(`games?vs=${encodeURIComponent(opponentVsQuery(opp))}`)}
-						class="rounded-xl border border-border bg-surface/40 hover:bg-surface-hover/60 hover:border-primary/50 p-4 flex flex-col gap-2 transition-colors"
-					>
-						<div class="flex items-center justify-between gap-3">
-							<span class="font-bold text-content truncate min-w-0">{opponentLabel(opp)}</span>
-							<div class="flex items-center gap-3 shrink-0">
-								<WdlCounts counts={opp} />
-								<span class="font-mono text-sm font-bold text-content tabular-nums w-12 text-right">
-									{Math.round(winRate(opp) * 100)}%
-								</span>
-							</div>
-						</div>
-						<WdlBar counts={opp} />
-					</a>
-				{/each}
-			</div>
-		{/if}
-	{/if}
-
-	<GuestLinkPanel />
-
-	<div class="flex flex-col gap-3">
-		<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">Your player code</h3>
-		<p class="text-sm text-content-muted">
-			This anonymous code is your identity. Save it to keep the same identity — and your lobby
-			record — if you switch browser or device. Only the "on this device" history above stays local
-			to this browser.
+<section class="flex flex-col gap-6">
+	<header class="flex flex-col gap-1.5">
+		<p class={LABEL}>{m.profile_account_eyebrow()}</p>
+		<!-- A heading with a name is set in the sans face: the serif one has old-style digits. -->
+		<h1 class="m-0 text-3xl leading-tight font-bold tracking-tight text-content md:text-4xl">
+			{signedIn && authStore.nickname ? authStore.nickname : m.profile_account_title_guest()}
+		</h1>
+		<p class="m-0 max-w-2xl text-content-muted md:text-lg">
+			{signedIn ? m.profile_account_lead_member() : m.profile_account_lead_guest()}
 		</p>
+	</header>
 
-		<div class="rounded-2xl border border-border bg-surface/60 p-5 flex flex-col gap-5">
-			<div class="flex items-center gap-2">
-				<code
-					class="flex-1 min-w-0 truncate font-mono text-sm bg-background/50 border border-border rounded-lg px-3 py-2 text-content"
-					title={guestId}
-				>
-					{guestId}
-				</code>
-				<button
-					type="button"
-					onclick={copyCode}
-					class="shrink-0 px-4 py-2 rounded-lg bg-primary text-primary-content font-bold text-sm hover:bg-primary-hover transition-colors"
-				>
-					{copied ? 'Copied' : 'Copy'}
-				</button>
-			</div>
+	<div class="grid items-start gap-6 lg:grid-cols-2">
+		<div class="flex min-w-0 flex-col gap-6">
+			<AccountPanel />
 
-			<div class="flex flex-col gap-2 pt-1">
-				<label for="restore-code" class="text-xs font-bold text-content-muted">
-					Use a code from another device
-				</label>
+			{#if authStore.status === 'signed-out' && authStore.canSignIn}
+				<!-- An offer, not a gate: everything on this page works the same without an account.
+				     It names what signing in adds, so it reads as an option. -->
+				<Card as="section" padding="lg" aria-labelledby="account-guest" class="flex flex-col gap-3">
+					<div>
+						<p class={LABEL}>{m.profile_account_identity()}</p>
+						<h2 id="account-guest" class={H2}>{m.profile_account_guest_title()}</h2>
+					</div>
+					<p class="m-0 text-content-muted">{m.profile_account_guest_text()}</p>
+					<Button variant="primary" size="lg" class="self-start" onclick={() => authStore.signIn()}>
+						{m.profile_account_sign_in()}
+					</Button>
+				</Card>
+			{/if}
+
+			<Card as="section" padding="lg" aria-labelledby="account-code" class="flex flex-col gap-3">
+				<div>
+					<p class={LABEL}>{m.profile_account_code()}</p>
+					<h2 id="account-code" class={H2}>{m.profile_account_code_title()}</h2>
+				</div>
+				<p class="m-0 text-content-muted">
+					{signedIn ? m.profile_account_code_text_member() : m.profile_account_code_text()}
+				</p>
+				<div class="flex flex-wrap items-center gap-2.5">
+					<code class="{FIELD} flex items-center truncate bg-surface-hover" title={guestId}>
+						{guestId}
+					</code>
+					<Button onclick={copyCode}>
+						<span aria-live="polite">
+							{copied ? m.profile_account_code_copied() : m.profile_account_code_copy()}
+						</span>
+					</Button>
+				</div>
+
 				<form
 					onsubmit={(e) => {
 						e.preventDefault();
 						restore();
 					}}
-					class="flex items-center gap-2"
+					class="flex flex-col gap-2 border-t border-border pt-4"
 				>
-					<input
-						id="restore-code"
-						bind:value={restoreInput}
-						placeholder="guest:…"
-						spellcheck="false"
-						autocomplete="off"
-						class="flex-1 min-w-0 font-mono text-sm bg-surface border border-border rounded-lg px-3 py-2 text-content outline-none focus:border-primary transition-colors"
-					/>
-					<button
-						type="submit"
-						disabled={!restoreInput.trim()}
-						class="shrink-0 px-4 py-2 rounded-lg bg-surface border border-border text-content font-bold text-sm hover:bg-surface-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-					>
-						Restore
-					</button>
+					<label for="restore-code" class="text-sm font-bold text-content">
+						{m.profile_account_code_restore_label()}
+					</label>
+					<div class="flex flex-wrap items-center gap-2.5">
+						<input
+							id="restore-code"
+							bind:value={restoreInput}
+							placeholder={m.profile_account_code_placeholder()}
+							spellcheck="false"
+							autocomplete="off"
+							class="{FIELD} bg-surface"
+						/>
+						<Button type="submit" disabled={!restoreInput.trim()}>
+							{m.profile_account_code_restore()}
+						</Button>
+					</div>
 				</form>
-			</div>
+			</Card>
 
-			<div class="pt-1 border-t border-border">
-				{#if confirmingReset}
-					<div class="flex flex-col gap-2 pt-3">
-						<p class="text-xs text-danger">
-							Save your current code first — this starts a brand-new identity. Your games on this
-							device stay.
-						</p>
-						<div class="flex gap-2">
-							<button
-								type="button"
-								onclick={reset}
-								class="px-4 py-2 rounded-lg bg-danger/10 text-danger border border-danger/30 font-bold text-sm hover:bg-danger/15 transition-colors"
-							>
-								Yes, start fresh
-							</button>
+			<GuestLinkPanel />
+
+			<Card as="section" padding="lg" aria-labelledby="account-look" class="flex flex-col gap-3">
+				<h2 id="account-look" class={LABEL}>{m.nav_appearance()}</h2>
+				<SegmentedControl
+					label={m.nav_appearance()}
+					options={appearances}
+					value={themeStore.preference}
+					onchange={(value) => themeStore.setPreference(value)}
+					class="self-start max-sm:w-full"
+				/>
+				<p class="m-0 text-sm text-content-muted">{m.nav_appearance_hint()}</p>
+			</Card>
+		</div>
+
+		<div class="flex min-w-0 flex-col gap-6">
+			<Card as="section" padding="lg" aria-labelledby="account-online" class="flex flex-col gap-3">
+				<div>
+					<p class={LABEL}>{m.profile_account_online()}</p>
+					<h2 id="account-online" class={H2}>{m.profile_account_online_title()}</h2>
+				</div>
+
+				{#if !isLiveEnabled()}
+					<p class="m-0 text-content-muted">{m.profile_account_online_off()}</p>
+				{:else if onlineStore.error}
+					<!-- A failed request must never also claim "you have not played anyone online", which
+					     could be flatly false for this visitor. -->
+					<p
+						role="alert"
+						class="m-0 rounded-xl border border-danger/30 bg-danger/10 p-3 text-danger"
+					>
+						{m.profile_account_online_error()}
+					</p>
+				{:else if !onlineStore.loaded}
+					<div class="h-24 animate-pulse rounded-xl bg-surface-hover"></div>
+				{:else if lobbyTotal === 0}
+					<p class="m-0 text-content-muted">{m.profile_account_online_empty()}</p>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the tab of open tables -->
+					<Button variant="primary" class="self-start" href="{resolve('/play')}?tab=table">
+						{m.profile_account_online_find()}
+					</Button>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{:else}
+					<RecordTiles counts={lobbyOverall} />
+					<h3 class="m-0 mt-2 text-sm font-bold text-content">{m.profile_account_opponents()}</h3>
+					<ul class="m-0 list-none p-0">
+						<!-- Linking a union row is valid since #229: /games reads the same identity as
+						     this card, so the filtered list matches what the row claims. -->
+						{#each topOnline as opp (opponentVsQuery(opp))}
+							{@render opponentRow(
+								resolve(`games?vs=${encodeURIComponent(opponentVsQuery(opp))}`),
+								opponentLabel(opp),
+								opp,
+								opp.games,
+							)}
+						{/each}
+					</ul>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the source filter -->
+					<Button class="self-start" href="{resolve('/games')}?source=lobby">
+						{m.profile_account_all_games()}
+					</Button>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{/if}
+			</Card>
+
+			<Card as="section" padding="lg" aria-labelledby="account-device" class="flex flex-col gap-3">
+				<div>
+					<p class={LABEL}>{m.profile_account_device()}</p>
+					<h2 id="account-device" class={H2}>{m.profile_account_device_title()}</h2>
+				</div>
+				<p class="m-0 text-content-muted">{m.profile_account_device_text()}</p>
+
+				{#if !localGamesStore.loaded && !localGamesStore.error}
+					<div class="h-24 animate-pulse rounded-xl bg-surface-hover"></div>
+				{:else if localGamesStore.error && overallTotal === 0}
+					<p
+						role="alert"
+						class="m-0 rounded-xl border border-danger/30 bg-danger/10 p-3 text-danger"
+					>
+						{m.profile_account_device_error({ error: localGamesStore.error })}
+					</p>
+				{:else if overallTotal === 0}
+					<p class="m-0 text-content">{m.profile_account_device_empty()}</p>
+					<Button variant="primary" class="self-start" href={resolve('/play')}>
+						{m.profile_account_device_play()}
+					</Button>
+				{:else}
+					<RecordTiles counts={record.overall} />
+					<ul class="m-0 mt-2 list-none p-0">
+						{#each topDevice as bot (bot.algorithm)}
+							{@render opponentRow(
+								resolve(
+									`games?vs=${encodeURIComponent(vsParamValue({ kind: 'local', algorithm: bot.algorithm }))}`,
+								),
+								bot.label,
+								bot,
+								totalGames(bot),
+							)}
+						{/each}
+					</ul>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with the source filter -->
+					<Button class="self-start" href="{resolve('/games')}?source=device">
+						{m.profile_account_device_games()}
+					</Button>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{/if}
+			</Card>
+
+			{#if !signedIn}
+				<Card as="section" padding="lg" aria-labelledby="account-reset" class="flex flex-col gap-3">
+					<div>
+						<p class={LABEL}>{m.profile_account_start_over()}</p>
+						<h2 id="account-reset" class={H2}>{m.profile_account_reset_title()}</h2>
+					</div>
+					<p class="m-0 text-content-muted">{m.profile_account_reset_text()}</p>
+					{#if confirmingReset}
+						<p class="m-0 text-sm text-danger">{m.profile_account_reset_warning()}</p>
+						<div class="flex flex-wrap gap-2.5">
+							<Button variant="danger" filled onclick={reset}>
+								{m.profile_account_reset_confirm()}
+							</Button>
 							<button
 								type="button"
 								bind:this={cancelButton}
 								onclick={() => (confirmingReset = false)}
-								class="px-4 py-2 rounded-lg bg-surface border border-border text-content-muted font-bold text-sm hover:text-content transition-colors"
+								class="min-h-11 cursor-pointer rounded-control border border-border-strong bg-transparent px-4 text-sm font-bold text-content hover:bg-surface-hover focus-visible:focus-ring"
 							>
-								Cancel
+								{m.profile_account_cancel()}
 							</button>
 						</div>
-					</div>
-				{:else}
-					<button
-						type="button"
-						onclick={() => (confirmingReset = true)}
-						class="pt-3 text-sm text-content-muted hover:text-content underline w-fit"
-					>
-						Start fresh as a new player
-					</button>
-				{/if}
-			</div>
+					{:else}
+						<Button variant="danger" class="self-start" onclick={() => (confirmingReset = true)}>
+							{m.profile_account_reset_action()}
+						</Button>
+					{/if}
+				</Card>
+			{/if}
+
+			<DeleteAccountPanel />
 		</div>
 	</div>
-
-	<div class="flex flex-col gap-3">
-		<h3 class="text-sm font-bold uppercase tracking-wider text-content-muted">
-			About & Open Source
-		</h3>
-		<div class="rounded-2xl border border-border bg-surface/60 p-5 flex flex-col gap-4">
-			<p class="text-sm text-content-muted">
-				Dice Chess Play is free and open-source software licensed under AGPL-3.0-only.
-			</p>
-			<div class="flex flex-wrap items-center gap-3 text-sm font-semibold">
-				<a
-					href={resolve('licenses')}
-					class="rounded-xl border border-border bg-surface px-4 py-2 text-content transition-colors hover:border-primary hover:text-primary"
-				>
-					Open source licenses →
-				</a>
-				<a
-					href={resolve('rules')}
-					class="rounded-xl border border-border bg-surface px-4 py-2 text-content transition-colors hover:border-primary hover:text-primary"
-				>
-					Game rules →
-				</a>
-				<a
-					href="https://github.com/fortemate/dicechess-play"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="rounded-xl border border-border bg-surface px-4 py-2 text-content transition-colors hover:border-primary hover:text-primary"
-				>
-					Source code (GitHub) ↗
-				</a>
-			</div>
-		</div>
-	</div>
-
-	<DeleteAccountPanel />
 </section>

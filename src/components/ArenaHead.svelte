@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The head of every Arena page (#259, #260): the title, the way to a game of one's own, and
-	// the row of sections with the number of live games. On a phone the "Play a game" button is
+	// The head of every Arena page (#259, #260, #305): the title, the way to a game of one's own,
+	// and the row of sections with the number of live games. On a phone the "Play a game" button is
 	// not in the head; `ArenaPlayBar` keeps it in reach at the bottom of the page instead.
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
@@ -9,7 +9,7 @@
 	import TabNav from './ui/TabNav.svelte';
 
 	interface Props {
-		current: 'overview' | 'live';
+		current: 'overview' | 'live' | 'finished';
 		/** How many games are being played, once known. */
 		total?: number;
 	}
@@ -24,6 +24,11 @@
 			short: m.arena_tab_live_short(),
 			current: current === 'live',
 			count: total,
+		},
+		{
+			href: resolve('/arena/finished'),
+			label: m.arena_tab_finished(),
+			current: current === 'finished',
 		},
 	]);
 </script>

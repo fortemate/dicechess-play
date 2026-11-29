@@ -61,7 +61,9 @@
 	<span
 		class="h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface-hover text-content-muted {action
 			? 'hidden sm:flex'
-			: 'flex'}"
+			: compact
+				? 'flex max-md:portrait:hidden'
+				: 'flex'}"
 		aria-hidden="true"
 	>
 		<svg
