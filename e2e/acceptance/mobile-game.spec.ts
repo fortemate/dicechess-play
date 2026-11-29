@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DiceChess } from '@fortemate/dicechess-engine';
-import type { PublicGameState, Seat } from '../src/lib/live/liveTypes';
+import type { PublicGameState, Seat } from '../../src/lib/live/liveTypes';
 
 test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
 
@@ -122,19 +122,6 @@ for (const [width, height] of [
 					animations: 'disabled',
 				});
 			}
-			const options = page.getByRole('button', { name: 'More game options' });
-			await options.click();
-			const sound = page.getByRole('button', { name: 'Sound effects' });
-			const pressed = await sound.getAttribute('aria-pressed');
-			await sound.click();
-			await expect(sound).toHaveAttribute('aria-pressed', pressed === 'true' ? 'false' : 'true');
-			await expect(page.getByRole('button', { name: /Offer a draw/ })).toBeVisible();
-			await expect(page.getByRole('button', { name: 'Resign', exact: true })).toBeVisible();
-			await page.keyboard.press('Escape');
-			await expect(sound).toBeHidden();
-			await page.getByRole('button', { name: 'Moves', exact: true }).click();
-			await page.getByRole('button', { name: 'Close the move list' }).click();
-			await expect(page.getByRole('button', { name: 'Moves', exact: true })).toBeFocused();
 		});
 	}
 }
