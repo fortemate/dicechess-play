@@ -23,7 +23,12 @@
 
 	interface Props {
 		/** The "Moves" button of a phone, which opens the move sheet. Hidden from `md` up. */
-		moves?: { open: boolean; controls: string; toggle: () => void };
+		moves?: {
+			open: boolean;
+			controls: string;
+			toggle: () => void;
+			sound?: { enabled: boolean; toggle: () => void };
+		};
 		draw?: {
 			state: DrawState;
 			/** The sentence that explains the state; the accessible name and the tooltip. */
@@ -54,6 +59,8 @@
 
 	let { moves, draw, resign, cancel }: Props = $props();
 
+	const optionsId = $props.id();
+
 	const DRAW_TEXT: Record<DrawState, () => string> = {
 		idle: m.game_action_draw_offer,
 		forbidden: m.game_action_draw_offer,
@@ -63,6 +70,38 @@
 
 	const WRAP = 'flex-1 px-2 text-center leading-tight whitespace-normal';
 </script>
+
+{#snippet gameControls()}
+	{#if draw}
+		<Button
+			variant="secondary"
+			class="{WRAP} {draw.state === 'armed' || draw.state === 'pending'
+				? 'border-primary bg-primary/15 text-primary'
+				: ''}"
+			aria-label={draw.label}
+			aria-pressed={draw.state === 'armed'}
+			title={draw.label}
+			disabled={draw.disabled || draw.state === 'forbidden' || draw.state === 'pending'}
+			onclick={draw.ontoggle}
+		>
+			{DRAW_TEXT[draw.state]()}
+		</Button>
+	{/if}
+	{#if resign}
+		<Button
+			variant="danger"
+			filled={resign.armed}
+			class={WRAP}
+			aria-label={resign.disabled ? resign.disabledReason : undefined}
+			title={resign.disabled ? resign.disabledReason : undefined}
+			disabled={resign.disabled}
+			onclick={resign.onpress}
+			onblur={resign.onblur}
+		>
+			{resign.armed ? (resign.armedText ?? m.game_action_resign_confirm()) : m.game_action_resign()}
+		</Button>
+	{/if}
+{/snippet}
 
 {#if moves || draw || resign || cancel}
 	<div role="group" aria-label={m.game_actions_region()} class="flex items-stretch gap-2">
@@ -77,36 +116,34 @@
 				{m.game_action_moves()}
 			</Button>
 		{/if}
-		{#if draw}
-			<Button
-				variant="secondary"
-				class="{WRAP} {draw.state === 'armed' || draw.state === 'pending'
-					? 'border-primary bg-primary/15 text-primary'
-					: ''}"
-				aria-label={draw.label}
-				aria-pressed={draw.state === 'armed'}
-				title={draw.label}
-				disabled={draw.disabled || draw.state === 'forbidden' || draw.state === 'pending'}
-				onclick={draw.ontoggle}
+		{#if moves?.sound}
+			<button
+				type="button"
+				popovertarget={optionsId}
+				aria-label={m.game_action_options()}
+				class="min-h-11 min-w-11 rounded-control border border-border-strong px-3 font-bold text-content focus-visible:focus-ring"
 			>
-				{DRAW_TEXT[draw.state]()}
-			</Button>
-		{/if}
-		{#if resign}
-			<Button
-				variant="danger"
-				filled={resign.armed}
-				class={WRAP}
-				aria-label={resign.disabled ? resign.disabledReason : undefined}
-				title={resign.disabled ? resign.disabledReason : undefined}
-				disabled={resign.disabled}
-				onclick={resign.onpress}
-				onblur={resign.onblur}
+				<span aria-hidden="true">&#x22ef;</span>
+			</button>
+			<div
+				id={optionsId}
+				popover="auto"
+				class="game-options rounded-card border border-border bg-surface p-2 text-content shadow-lg"
 			>
-				{resign.armed
-					? (resign.armedText ?? m.game_action_resign_confirm())
-					: m.game_action_resign()}
-			</Button>
+				<div class="flex flex-col gap-2">
+					<Button
+						variant="secondary"
+						aria-label={m.game_frame_sound()}
+						aria-pressed={moves.sound.enabled}
+						onclick={moves.sound.toggle}
+					>
+						{moves.sound.enabled ? m.game_frame_sound_on() : m.game_frame_sound_off()}
+					</Button>
+					{@render gameControls()}
+				</div>
+			</div>
+		{:else}
+			{@render gameControls()}
 		{/if}
 		{#if cancel}
 			<!-- Named by its long text on every width, so a phone's "Cancel game" is the same
@@ -128,3 +165,21 @@
 		{/if}
 	</div>
 {/if}
+
+<style>
+	.game-options {
+		position: fixed;
+		inset: auto 0.75rem max(4rem, env(safe-area-inset-bottom)) auto;
+		margin: 0;
+		max-width: calc(100vw - 1.5rem);
+	}
+	@supports (position-area: top) {
+		.game-options {
+			inset: auto;
+			position-area: top span-left;
+			justify-self: end;
+			margin-bottom: 0.375rem;
+			position-try-fallbacks: flip-block;
+		}
+	}
+</style>

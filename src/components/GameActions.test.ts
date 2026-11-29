@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
 
 import GameActions from './GameActions.svelte';
 
@@ -195,5 +195,27 @@ describe('GameActions', () => {
 				'true',
 			);
 		});
+	});
+
+	it('keeps sound, draw and resign in the compact options popover', async () => {
+		const toggle = vi.fn();
+		const view = render(GameActions, {
+			moves: moves({ sound: { enabled: true, toggle } }),
+			draw: draw(),
+			resign: resign(),
+		});
+		const options = view.getByRole('button', { name: 'More game options' });
+		const panel = document.getElementById(options.getAttribute('popovertarget')!)!;
+		expect(panel.getAttribute('popover')).toBe('auto');
+		// jsdom keeps native popovers hidden. Verify the controls wired to this trigger.
+		const controls = within(panel);
+		expect(controls.getByRole('button', { name: /Offer a draw/, hidden: true })).toBeTruthy();
+		expect(controls.getByRole('button', { name: 'Resign', hidden: true })).toBeTruthy();
+		const sound = controls.getByRole('button', { name: 'Sound effects', hidden: true });
+		expect(sound.getAttribute('aria-pressed')).toBe('true');
+		await fireEvent.click(sound);
+		expect(toggle).toHaveBeenCalledOnce();
+		await view.rerender({ moves: moves({ sound: { enabled: false, toggle } }) });
+		expect(sound.getAttribute('aria-pressed')).toBe('false');
 	});
 });

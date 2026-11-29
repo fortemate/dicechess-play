@@ -34,6 +34,7 @@
 		"test:coverage": "vitest run --coverage",
 		"prepare": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && svelte-kit sync || echo \"\"",
 		"test:e2e": "playwright test",
+		"test:mobile-layout": "playwright test --config playwright.mobile-layout.config.ts",
 		"test:laboratory": "playwright test --config playwright.laboratory.config.ts",
 		"test:laboratory:oracle": "node --test scripts/laboratory-acceptance/*.test.mjs",
 		"test:laboratory:acceptance": "node scripts/laboratory-acceptance/run.mjs",
