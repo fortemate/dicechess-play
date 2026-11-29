@@ -98,8 +98,10 @@
 				<small
 					class="shrink-0 font-mono text-[11px] text-content-muted"
 					title={m.common_rating_seat_estimate_context()}
-					aria-describedby={ratingContextId}>· {Math.round(rating)}</small
+					aria-describedby={ratingContextId}
 				>
+					· {Math.round(rating)}
+				</small>
 				<span id={ratingContextId} class="sr-only">{m.common_rating_seat_estimate_context()}</span>
 			{/if}
 			{#if bot}

@@ -310,9 +310,9 @@
 				}}
 				class="flex items-center gap-2"
 			>
-				<label for={`capacity-${bot.team}-${bot.name}`} class="sr-only"
-					>Maximum concurrent games</label
-				>
+				<label for={`capacity-${bot.team}-${bot.name}`} class="sr-only">
+					Maximum concurrent games
+				</label>
 				<input
 					id={`capacity-${bot.team}-${bot.name}`}
 					type="number"
@@ -462,8 +462,9 @@
 			<!-- One text node only: duplicating this in title/ARIA text would leave a second DOM copy. -->
 			<code
 				class="break-all rounded-lg border border-primary/30 bg-surface px-3 py-2 font-mono text-sm text-content"
-				>{revealedToken}</code
 			>
+				{revealedToken}
+			</code>
 			<div>
 				<button
 					type="button"

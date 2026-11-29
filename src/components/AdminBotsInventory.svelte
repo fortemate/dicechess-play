@@ -62,9 +62,9 @@
 							<th scope="col" class="px-3 py-3.5">Capacity</th>
 							<th scope="col" class="px-3 py-3.5">Webhook</th>
 							<th scope="col" class="px-3 py-3.5">Capabilities</th>
-							<th scope="col" class="px-4 py-3.5 text-right"
-								><span class="sr-only">Actions</span></th
-							>
+							<th scope="col" class="px-4 py-3.5 text-right">
+								<span class="sr-only">Actions</span>
+							</th>
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-border/60">

@@ -24,13 +24,15 @@
 
 <div class="min-w-0" class:text-right={compact}>
 	<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1" class:justify-end={compact}>
-		<strong class="font-mono tabular-nums text-content">{formatWholeNumber(estimate.rating)}</strong
-		>
+		<strong class="font-mono tabular-nums text-content">
+			{formatWholeNumber(estimate.rating)}
+		</strong>
 		{#if estimate.provisional}
 			<span
 				class="rounded border border-border px-1.5 py-0.5 text-[10px] font-semibold text-content-muted"
-				>{m.common_rating_provisional()}</span
 			>
+				{m.common_rating_provisional()}
+			</span>
 		{/if}
 	</div>
 	<p class="text-xs tabular-nums text-content-muted">

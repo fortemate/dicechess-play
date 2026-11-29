@@ -21,9 +21,9 @@
 			<span class="text-4xl font-black text-content tabular-nums">
 				{Math.round(winRate(counts) * 100)}%
 			</span>
-			<span class="text-xs font-bold uppercase tracking-wider text-content-muted"
-				>{m.common_win_rate()}</span
-			>
+			<span class="text-xs font-bold uppercase tracking-wider text-content-muted">
+				{m.common_win_rate()}
+			</span>
 		</div>
 		<div class="flex flex-col items-end gap-1">
 			<WdlCounts {counts} />

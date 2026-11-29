@@ -33,16 +33,18 @@
 <div class="space-y-1 text-xs text-content-muted">
 	<span
 		class="inline-flex rounded border border-border bg-surface/50 px-2 py-1 font-semibold"
-		title={!domain && rated === false ? m.common_rating_domain_unknown() : undefined}>{label}</span
+		title={!domain && rated === false ? m.common_rating_domain_unknown() : undefined}
 	>
+		{label}
+	</span>
 	{#if !compact}
-		<span class="ml-1"
-			>{category
+		<span class="ml-1">
+			{category
 				? RATING_CATEGORY_LABELS[category]
 				: timeControl
 					? m.common_rating_speed_uncategorised()
-					: m.common_rating_speed_unknown()}</span
-		>
+					: m.common_rating_speed_unknown()}
+		</span>
 		{#if domain === 'training'}<p>{m.common_rating_training_explainer()}</p>{/if}
 		{#if !domain && rated === false}<p>{m.common_rating_domain_unknown()}</p>{/if}
 		{#if hasSeatRating}<p>{m.common_rating_seat_estimate_context()}</p>{/if}

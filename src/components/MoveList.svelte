@@ -204,9 +204,9 @@
 												class="pointer-events-none h-4 w-4 shrink-0"
 											/>
 										{:else}
-											<span aria-hidden="true" class="w-4 shrink-0 text-center"
-												>{move.pieceIcon}</span
-											>
+											<span aria-hidden="true" class="w-4 shrink-0 text-center">
+												{move.pieceIcon}
+											</span>
 										{/if}
 										<span class="truncate">{move.text}</span>
 									</button>
