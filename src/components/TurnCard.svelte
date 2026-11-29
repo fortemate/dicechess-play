@@ -51,6 +51,13 @@
 		dice.length > 0 ? diceLine || diceHint(dice, mine) : rollDue ? m.game_turn_hint_roll() : '',
 	);
 
+	// The labels already name the roll. Keep progress, spectator context and roll instructions visible.
+	const repeatsLabels = $derived(
+		!diceLine &&
+			dice.length > 0 &&
+			(!mine || dice.filter((die) => dieStatus(die) === 'available').length === 3),
+	);
+
 	const EDGE = {
 		used: 'scale-95 border-board-dark opacity-40',
 		available: 'border-badge-accent shadow-md',
@@ -60,7 +67,7 @@
 
 <section
 	aria-label={m.game_turn_region()}
-	class="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-4"
+	class="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-4 max-md:portrait:gap-2 max-md:portrait:px-3 max-md:portrait:py-2"
 >
 	{#if title || hint}
 		<!-- Announced when it changes: whose turn it is must reach a visitor who cannot see it. -->
@@ -69,7 +76,9 @@
 				<h2 class="m-0 text-xl leading-tight font-bold text-content">{title}</h2>
 			{/if}
 			{#if hint}
-				<p class="m-0 text-sm text-content-muted">{hint}</p>
+				<p class="m-0 text-sm text-content-muted {repeatsLabels ? 'max-md:portrait:sr-only' : ''}">
+					{hint}
+				</p>
 			{/if}
 		</div>
 	{/if}

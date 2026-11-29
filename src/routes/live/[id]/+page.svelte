@@ -802,6 +802,7 @@
 
 <GameFrame
 	title={frameTitle}
+	playerLayout={!live.spectator}
 	leaveHref={live.spectator ? resolve('/arena') : resolve('/play')}
 	sound={{
 		enabled: preferencesStore.soundEnabled,
