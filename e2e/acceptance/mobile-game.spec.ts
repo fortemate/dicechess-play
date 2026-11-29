@@ -41,6 +41,7 @@ async function measureGame(page: Page) {
 	return page.evaluate(() => {
 		const board = document.querySelector('cg-board')!.getBoundingClientRect();
 		const actions = document.querySelector('button[popovertarget]')!.getBoundingClientRect();
+		const diceRow = document.querySelector('[data-die]')!.parentElement!;
 		const dice = Array.from(document.querySelectorAll('[data-die]'), (die) => {
 			const label = die.querySelector('span')!;
 			const bounds = label.getBoundingClientRect();
@@ -65,6 +66,8 @@ async function measureGame(page: Page) {
 			boardHeight: board.height,
 			actionsTop: actions.top,
 			actionsBottom: actions.bottom,
+			diceTop: diceRow.getBoundingClientRect().top,
+			turnCardHeight: diceRow.closest('section')!.getBoundingClientRect().height,
 			dice,
 		};
 	});
@@ -112,6 +115,8 @@ for (const [width, height] of [
 				await expect(page.locator('[data-die="used"]')).toHaveText('Pawn, used');
 				const afterMove = await measureGame(page);
 				expect(afterMove.scroll).toBe(0);
+				expect(afterMove.diceTop).toBeCloseTo(view.diceTop, 1);
+				expect(afterMove.turnCardHeight).toBeCloseTo(view.turnCardHeight, 1);
 				expect(
 					afterMove.dice.every((die) => die.visible && die.bottom < afterMove.actionsTop),
 				).toBe(true);

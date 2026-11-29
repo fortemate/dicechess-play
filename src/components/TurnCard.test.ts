@@ -35,14 +35,23 @@ describe('TurnCard', () => {
 		expect(empty.getByLabelText('Dice')).toBeTruthy();
 	});
 
-	it('says who is to move and which dice are left', () => {
-		const { getByRole, getByText } = render(TurnCard, {
+	it('announces the remaining dice without adding a visible line during the turn', async () => {
+		const { getByRole, getByText, rerender } = render(TurnCard, {
 			title: 'Your turn',
 			mine: true,
-			dice: [die('P', true), die('N'), die('B')],
+			dice: [die('P'), die('N'), die('B')],
 		});
 		expect(getByRole('heading', { name: 'Your turn' })).toBeTruthy();
-		expect(getByText('Two dice left: knight and bishop.')).toBeTruthy();
+		const summary = getByText(/pawn, knight, and bishop\./);
+		expect(summary.classList.contains('sr-only')).toBe(true);
+		const liveRegion = summary.closest('[aria-live="polite"]');
+		expect(liveRegion).toBeTruthy();
+
+		await rerender({ dice: [die('P', true), die('N'), die('B')] });
+
+		const remaining = getByText('Two dice left: knight and bishop.');
+		expect(remaining.classList.contains('sr-only')).toBe(true);
+		expect(remaining.closest('[aria-live="polite"]')).toBe(liveRegion);
 	});
 
 	it('only names the dice when they belong to somebody else', () => {
@@ -50,7 +59,9 @@ describe('TurnCard', () => {
 			title: 'Greedy is thinking',
 			dice: [die('q'), die('k'), die('n')],
 		});
-		expect(getByText('Dice rolled: queen, king, and knight.')).toBeTruthy();
+		expect(getByText('Dice rolled: queen, king, and knight.').classList.contains('sr-only')).toBe(
+			true,
+		);
 	});
 
 	describe('die states', () => {
@@ -104,7 +115,7 @@ describe('TurnCard', () => {
 			dice: [die('Q'), die('K')],
 			diceLine: line,
 		});
-		expect(rolled.getByText(line)).toBeTruthy();
+		expect(rolled.getByText(line).classList.contains('sr-only')).toBe(false);
 		expect(rolled.queryByText(/Dice rolled/)).toBeNull();
 		rolled.unmount();
 		const empty = render(TurnCard, { title: 'White to move', dice: [], diceLine: line });
@@ -133,7 +144,9 @@ describe('TurnCard', () => {
 				canRoll: true,
 				onRoll,
 			});
-			expect(getByText('Roll to see which pieces you may move.')).toBeTruthy();
+			expect(
+				getByText('Roll to see which pieces you may move.').classList.contains('sr-only'),
+			).toBe(false);
 			await fireEvent.click(getByRole('button', { name: 'Roll the dice' }));
 			expect(onRoll).toHaveBeenCalledTimes(1);
 		});

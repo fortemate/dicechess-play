@@ -1,7 +1,6 @@
 <script lang="ts">
-	// The turn card of the game screen (#254): who is to move, one line about the dice, and the
-	// dice themselves, each named. Replaces the dice panel, which showed three dice in the middle
-	// of an empty card and left "whose turn is it, and what is left to play" to the visitor.
+	// The turn card of the game screen (#254): who is to move and the dice themselves, each
+	// named. Screen readers also get a summary of the roll and the visitor's remaining dice.
 	//
 	// It renders what the game stores already expose and decides nothing: `title` comes from the
 	// page (it knows the players), the dice and their states come from the store. A die face is a
@@ -51,12 +50,7 @@
 		dice.length > 0 ? diceLine || diceHint(dice, mine) : rollDue ? m.game_turn_hint_roll() : '',
 	);
 
-	// The labels already name the roll. Keep progress, spectator context and roll instructions visible.
-	const repeatsLabels = $derived(
-		!diceLine &&
-			dice.length > 0 &&
-			(!mine || dice.filter((die) => dieStatus(die) === 'available').length === 3),
-	);
+	const announceOnly = $derived(dice.length > 0 && !diceLine);
 
 	const EDGE = {
 		used: 'scale-95 border-board-dark opacity-40',
@@ -69,19 +63,15 @@
 	aria-label={m.game_turn_region()}
 	class="flex flex-col gap-3.5 rounded-card border border-border bg-surface p-4 max-md:portrait:gap-2 max-md:portrait:px-3 max-md:portrait:py-2"
 >
-	{#if title || hint}
-		<!-- Announced when it changes: whose turn it is must reach a visitor who cannot see it. -->
-		<div class="flex flex-col gap-1" aria-live="polite">
-			{#if title}
-				<h2 class="m-0 text-xl leading-tight font-bold text-content">{title}</h2>
-			{/if}
-			{#if hint}
-				<p class="m-0 text-sm text-content-muted {repeatsLabels ? 'max-md:portrait:sr-only' : ''}">
-					{hint}
-				</p>
-			{/if}
-		</div>
-	{/if}
+	<div
+		class={title || (hint && !announceOnly) ? 'flex flex-col gap-1' : 'sr-only'}
+		aria-live="polite"
+	>
+		{#if title}
+			<h2 class="m-0 text-xl leading-tight font-bold text-content">{title}</h2>
+		{/if}
+		<p class={hint && !announceOnly ? 'm-0 text-sm text-content-muted' : 'sr-only'}>{hint}</p>
+	</div>
 
 	{#if dice.length > 0}
 		<ul
