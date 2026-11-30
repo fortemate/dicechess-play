@@ -6,6 +6,8 @@
 	//     site header is not shown during a game (the pages set `chromeStore.zen`).
 	//   - Desktop: the board with a player strip above and below, and ONE side rail with the turn
 	//     card, the move list and the actions.
+	//   - Portrait tablet: the player's turn card follows their clock under the board, leaving
+	//     more of the side rail for the move list.
 	//   - Phone: a full-width board, the card below it and the actions as a bar that stays at the
 	//     bottom of the screen. The move list is a sheet over the lower part of the screen, opened
 	//     from that bar, so the board stays in view.
@@ -86,15 +88,25 @@
 	}: Props = $props();
 
 	let portraitPhone = $state(false);
+	let portraitTablet = $state(false);
 	onMount(() => {
-		const query = window.matchMedia?.('(width < 48rem) and (orientation: portrait)');
-		if (!query) return;
-		const update = () => (portraitPhone = query.matches);
+		if (!window.matchMedia) return;
+		const phone = window.matchMedia('(width < 48rem) and (orientation: portrait)');
+		const tablet = window.matchMedia('(width >= 48rem) and (orientation: portrait)');
+		const update = () => {
+			portraitPhone = phone.matches;
+			portraitTablet = tablet.matches;
+		};
 		update();
-		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
+		phone.addEventListener('change', update);
+		tablet.addEventListener('change', update);
+		return () => {
+			phone.removeEventListener('change', update);
+			tablet.removeEventListener('change', update);
+		};
 	});
 	const compact = $derived(portraitPhone && playerLayout && !!actions);
+	const cardBelowBoard = $derived(portraitTablet && playerLayout);
 
 	const movesId = $props.id();
 	let movesOpen = $state(false);
@@ -235,6 +247,7 @@
 				<div class={compact ? '-mx-3 sm:-mx-6' : 'contents'}>{@render board()}</div>
 				{#if underBoard}{@render underBoard()}{/if}
 				{@render bottom()}
+				{#if cardBelowBoard}{@render card()}{/if}
 			</div>
 		</div>
 
@@ -243,7 +256,7 @@
 				? 'flex-1 gap-1.5'
 				: 'gap-2.5'} md:sticky md:top-4 md:max-h-[calc(100dvh-6rem)] md:self-start md:min-h-[min(100%,calc(100dvh-6rem))]"
 		>
-			{@render card()}
+			{#if !cardBelowBoard}{@render card()}{/if}
 			{#if extra && !compact}{@render extra()}{/if}
 			<div
 				id={movesId}
