@@ -119,7 +119,7 @@ describe('MoveList', () => {
 		expect(getByRole('button', { name: /e2-e4/ }).className).not.toContain('bg-primary');
 	});
 
-	it('gives every control an accessible name and a target of at least 44 px', () => {
+	it('gives every control an accessible name and a phone target of at least 44 px', () => {
 		const { getAllByRole } = render(
 			MoveList,
 			props({ steps: true, onclose: vi.fn(), keyboardNavEnabled: true }),

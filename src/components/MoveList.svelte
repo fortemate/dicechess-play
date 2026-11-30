@@ -98,7 +98,7 @@
 	});
 
 	const ENTRY =
-		'flex min-h-11 w-full cursor-pointer items-center gap-1.5 rounded-control px-2 text-left text-sm transition-colors focus-visible:focus-ring';
+		'flex min-h-11 w-full cursor-pointer items-center gap-1.5 rounded-control px-2 text-left text-sm transition-colors focus-visible:focus-ring md:min-h-7';
 	const entryTone = (index: number) =>
 		currentMoveIndex === index
 			? 'bg-primary font-bold text-primary-content'
@@ -158,7 +158,7 @@
 							{holdsCurrent(turn) ? 'bg-surface-hover' : ''}"
 					>
 						<span
-							class="flex min-h-11 items-center justify-center text-sm text-content-muted tabular-nums"
+							class="flex min-h-11 items-center justify-center text-sm text-content-muted tabular-nums md:min-h-7"
 						>
 							{turn.turnNumber}
 						</span>
@@ -185,7 +185,9 @@
 										{/each}
 									</button>
 									{#if half.moves.length === 0}
-										<span class="flex min-h-11 items-center px-2 text-sm text-content-muted">
+										<span
+											class="flex min-h-11 items-center px-2 text-sm text-content-muted md:min-h-7"
+										>
 											{isLatest(half.dice) ? m.game_moves_in_progress() : m.game_moves_no_move()}
 										</span>
 									{/if}

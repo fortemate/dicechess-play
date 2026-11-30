@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DiceChess } from '@fortemate/dicechess-engine';
-import type { PublicGameState, Seat } from '../../src/lib/live/liveTypes';
+import type { PublicGameState, Seat, SnapshotTurn } from '../../src/lib/live/liveTypes';
 
 test.use({ isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
 
-async function openGame(page: Page, activeSeat: Seat) {
+async function openGame(page: Page, activeSeat: Seat, history: SnapshotTurn[] = []) {
 	const white = activeSeat === 'White';
-	const dfen =
-		'rnbqkbr1/pppp1ppp/4p3/8/2B5/1Q6/PPPP1PPP/RNB1K1NR ' +
-		(white ? 'w KQq - 0 3 PRK' : 'b KQq - 0 3 prk');
+	const fen =
+		history.at(-1)?.fenAfter ??
+		'rnbqkbr1/pppp1ppp/4p3/8/2B5/1Q6/PPPP1PPP/RNB1K1NR ' + (white ? 'w' : 'b') + ' KQq - 0 3';
+	const dfen = fen + (white ? ' PRK' : ' prk');
 	const state: PublicGameState = {
 		version: 1,
 		dfen,
@@ -26,7 +27,7 @@ async function openGame(page: Page, activeSeat: Seat) {
 	await page.routeWebSocket('**/games/mobile-layout/ws*', (socket) => {
 		socket.onMessage((message) => {
 			if (typeof message === 'string' && 'SubmitSeed' in JSON.parse(message)) {
-				socket.send(JSON.stringify({ Snapshot: { v: 1, state } }));
+				socket.send(JSON.stringify({ Snapshot: { v: 1, state, history } }));
 			}
 		});
 	});
@@ -35,6 +36,49 @@ async function openGame(page: Page, activeSeat: Seat) {
 		page.getByRole('heading', { name: white ? 'Your move' : 'Waiting for opponent…' }),
 	).toBeVisible();
 }
+
+test('portrait tablet keeps the roll below the player and a compact history beside the board', async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 834, height: 1112 });
+	await openGame(page, 'Black', [
+		{
+			seat: 'White',
+			dice: [1, 1, 2],
+			moves: ['d2d4', 'e2e4', 'b1c3'],
+			fenAfter: 'rnbqkbnr/pppppppp/8/8/3PP3/2N5/PPP2PPP/R1BQKBNR b KQkq - 1 1',
+		},
+	]);
+	const board = page.locator('cg-board');
+	const dice = page.locator('[data-die]');
+	const history = page.getByRole('region', { name: 'Moves', exact: true });
+	const moves = history.locator('li').first().getByRole('button');
+	await expect(dice).toHaveCount(3);
+	await expect(moves.nth(3)).toBeVisible();
+	const boardBox = (await board.boundingBox())!;
+	const clock = (await page.locator('[aria-label*=" clock:"]').last().boundingBox())!;
+	const firstDie = (await dice.first().boundingBox())!;
+	expect(firstDie.y).toBeGreaterThan(clock.y + clock.height);
+	expect(firstDie.x).toBeGreaterThanOrEqual(boardBox.x);
+	expect((await history.boundingBox())!.x).toBeGreaterThanOrEqual(boardBox.x + boardBox.width);
+	await expect(dice.last()).toBeInViewport({ ratio: 1 });
+	const first = (await moves.nth(1).boundingBox())!;
+	const second = (await moves.nth(2).boundingBox())!;
+	expect(first.height).toBe(28);
+	expect(second.y - first.y).toBe(28);
+	await page.screenshot({
+		path: info.outputPath('tablet.png'),
+		scale: 'css',
+		animations: 'disabled',
+	});
+	await moves.nth(1).tap();
+	await expect(moves.nth(1)).toHaveAttribute('data-current', 'true');
+
+	await page.setViewportSize({ width: 1112, height: 834 });
+	await expect
+		.poll(async () => (await dice.first().boundingBox())!.x)
+		.toBeGreaterThanOrEqual((await board.boundingBox())!.x + (await board.boundingBox())!.width);
+});
 
 async function measureGame(page: Page) {
 	await expect(page.locator('[data-die] > span')).toHaveCount(3);
