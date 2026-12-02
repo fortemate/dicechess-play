@@ -55,7 +55,7 @@
 		"@inlang/paraglide-js-svelte": "^1.0.5",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-static": "^4.0.0",
-		"@sveltejs/kit": "^3.4.0",
+		"@sveltejs/kit": "^3.4.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.2",
 		"@tailwindcss/vite": "^4.3.5",
 		"@testing-library/jest-dom": "^8.0.0",
