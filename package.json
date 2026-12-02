@@ -51,7 +51,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@inlang/paraglide-js": "^2.25.2",
+		"@inlang/paraglide-js": "^3.2.2",
 		"@inlang/paraglide-js-svelte": "^1.0.5",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-static": "^4.0.0",
