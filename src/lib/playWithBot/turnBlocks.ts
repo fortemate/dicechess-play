@@ -1,5 +1,6 @@
 import type { TurnBlock } from '../types';
 import type { BotMoveHistoryState } from './playWithBotHistory.svelte';
+import type { BoardMove } from '../lastMove';
 import { getPieceFromFen, PIECE_TO_UNICODE } from '../../utils/fenUtils';
 import { logger } from '../utils/logger';
 
@@ -29,7 +30,8 @@ function recordDice(
 	}
 }
 
-function formatMoveText(from: string, to: string): string {
+function formatMoveText({ from, to, castle }: BoardMove): string {
+	if (castle) return castle === 'kingSide' ? 'O-O' : 'O-O-O';
 	if (!from || !to) return 'PASS';
 	return `${from.toLowerCase()}-${to.toLowerCase()}`;
 }
@@ -44,13 +46,13 @@ function recordMove(
 	if (!state.gameMoveHistoryMove) return;
 
 	const fen = prevState?.fen ?? state.fen;
-	const { from, to, castle } = state.gameMoveHistoryMove;
+	const { from } = state.gameMoveHistoryMove;
 	const pieceChar = from ? getPieceFromFen(fen, from) : null;
 	const pieceIcon = pieceChar ? PIECE_TO_UNICODE[pieceChar] : '';
 
 	const moveData = {
 		index,
-		text: castle ? (castle === 'kingSide' ? 'O-O' : 'O-O-O') : formatMoveText(from, to),
+		text: formatMoveText(state.gameMoveHistoryMove),
 		pieceIcon: pieceIcon || '',
 		pieceChar: pieceChar ?? null,
 	};

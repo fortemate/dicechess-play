@@ -110,7 +110,7 @@ export class LiveGameStore {
 	rated = $state<boolean | undefined>(undefined);
 	ratingDomain = $state<PublicGameState['ratingDomain']>(undefined);
 	gameRules = $state<GameRules | undefined>(undefined);
-	private rulesOptions = $derived(engineOptions(this.gameRules));
+	private readonly rulesOptions = $derived(engineOptions(this.gameRules));
 	onEnd?: ((over: Over) => void) | null = null;
 	onConnectionStatus?: ((status: ConnStatus) => void) | null = null;
 

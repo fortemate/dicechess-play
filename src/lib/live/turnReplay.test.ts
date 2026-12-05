@@ -20,6 +20,16 @@ describe('dieStateFromValue', () => {
 });
 
 describe('expandTurn', () => {
+	it('replays a classical castle and spends both dice without Chess960 move metadata', () => {
+		const fen = '4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1';
+		const dice = [6, 4].map((value) => dieStateFromValue(value, 'w'));
+		const { entries } = expandTurn(fen, 'w', dice, ['e1g1']);
+		expect(entries[0].fen).toBe('4k3/8/8/8/8/8/8/R4RK1 w - - 1 1');
+		expect(entries[0].move).toEqual({ from: 'e1', to: 'g1', promotion: 'NONE' });
+		expect(entries[0].dices.map((die) => die.used)).toEqual([true, true]);
+		expect(dice.map((die) => die.used)).toEqual([false, false]);
+	});
+
 	it.each([
 		['6KR', 'H', 'g1h1', '5RK1', ['g1', 'h1', 'f1']], // stationary king
 		['4KR2', 'F', 'e1f1', '5RK1', ['e1', 'f1', 'g1']], // stationary rook
@@ -75,6 +85,16 @@ describe('expandTurn', () => {
 		// reject it; the walk should stop with only the first move recorded.
 		const { entries, resultFen } = expandTurn(START, 'w', dice, ['e2e4', 'e2e4']);
 		expect(entries).toHaveLength(1);
+		expect(resultFen).toBe(AFTER_E4);
+	});
+
+	it('skips short tokens and keeps only the replayed prefix after malformed coordinates', () => {
+		const dice = [1, 1].map((value) => dieStateFromValue(value, 'w'));
+		const { entries, resultFen } = expandTurn(START, 'w', dice, ['e2', 'e2e4', 'd2z4', 'd2d4']);
+		expect(entries.map((entry) => entry.move)).toEqual([
+			{ from: 'e2', to: 'e4', promotion: 'NONE' },
+		]);
+		expect(entries[0].dices.map((die) => die.used)).toEqual([true, false]);
 		expect(resultFen).toBe(AFTER_E4);
 	});
 

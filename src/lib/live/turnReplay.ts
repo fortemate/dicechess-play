@@ -56,7 +56,7 @@ export function castlingSide(
 	if (piece?.toLowerCase() !== 'k' || from[1] !== to[1]) return undefined;
 	if (layout === 'chess960') {
 		if (getPieceFromFen(boardFen, to) !== (piece === 'K' ? 'R' : 'r')) return undefined;
-	} else if (Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) !== 2) {
+	} else if (Math.abs((from.codePointAt(0) ?? 0) - (to.codePointAt(0) ?? 0)) !== 2) {
 		return undefined;
 	}
 	return from[0] < to[0] ? 'kingSide' : 'queenSide';
@@ -64,6 +64,26 @@ export function castlingSide(
 
 export function consumeRookDie(dice: DieState[]): void {
 	markDieUsed(dice, getDieValue('r'));
+}
+
+function recordMove(
+	fen: string,
+	dice: DieState[],
+	from: string,
+	to: string,
+	promotion: string | undefined,
+	layout: RulesOptions['layout'],
+): BoardMove {
+	const castle = castlingSide(fen, from, to, layout);
+	const piece = getPieceFromFen(fen, from);
+	if (piece) markDieUsed(dice, getDieValue(piece));
+	if (castle) consumeRookDie(dice);
+	return {
+		from,
+		to,
+		promotion: promotion?.toUpperCase() ?? 'NONE',
+		...(layout === 'chess960' && castle ? { castle } : {}),
+	};
 }
 
 /** Walks a turn's UCI micro-moves through the engine, producing one entry per move — or one PASS
@@ -131,21 +151,12 @@ export function expandTurn(
 			break;
 		}
 
-		const castle = castlingSide(nextBoardFen, from, dest, options?.layout);
-		const piece = getPieceFromFen(nextBoardFen, from);
-		if (piece) markDieUsed(tempDiceState, getDieValue(piece));
-		if (castle) consumeRookDie(tempDiceState);
-
+		const recorded = recordMove(nextBoardFen, tempDiceState, from, dest, promo, options?.layout);
 		nextBoardFen = applied.split(/\s+/).slice(0, 6).join(' ');
 		entries.push({
 			fen: nextBoardFen,
 			dices: tempDiceState.map((d) => ({ ...d })),
-			move: {
-				from,
-				to: dest,
-				promotion: promo ? promo.toUpperCase() : 'NONE',
-				...(options?.layout === 'chess960' && castle ? { castle } : {}),
-			},
+			move: recorded,
 		});
 		previousApplied = applied;
 		currentDfen = applied;
