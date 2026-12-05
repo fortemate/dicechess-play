@@ -41,6 +41,7 @@ function createMockDiceChess() {
 			return diceSuffix.length >= 1 ? { e2e4: {} } : {};
 		}),
 		getBestMove: vi.fn(() => ({ moves: [{ from: 'e7', to: 'e5', promotion: null }] })),
+		withOpeningBookBot: vi.fn(() => ({})),
 		endTurn: vi.fn((fen: string) => {
 			const parts = fen.trim().split(/\s+/);
 			parts[1] = parts[1] === 'w' ? 'b' : 'w';

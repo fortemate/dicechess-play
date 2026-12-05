@@ -18,6 +18,7 @@ import {
 	resetBotDiceChessInstance,
 	type BotMove,
 } from './playWithBotBot';
+import { getPracticeBotRegistry } from './practiceBotRegistry';
 import { authStore } from '../authStore.svelte';
 import { playCue } from '../sound';
 import { moveCue, resultCue } from '../soundCues';
@@ -989,9 +990,12 @@ export class PlayWithBotStore {
 		let botWantsToDouble = false;
 		try {
 			if (typeof DiceChess?.shouldBotOfferDouble === 'function') {
-				botWantsToDouble = DiceChess.shouldBotOfferDouble(currentDfen, this.bet, {
-					algorithm: this.botAlgorithm,
-				});
+				botWantsToDouble = DiceChess.shouldBotOfferDouble(
+					currentDfen,
+					this.bet,
+					{ algorithm: this.botAlgorithm },
+					getPracticeBotRegistry(DiceChess),
+				);
 			}
 		} catch (e) {
 			logger.error('Error checking bot offer double', e as Error);
@@ -1024,7 +1028,11 @@ export class PlayWithBotStore {
 		try {
 			const wantsDraw =
 				typeof DiceChess?.shouldBotOfferDraw === 'function'
-					? DiceChess.shouldBotOfferDraw(currentDfen, { algorithm: this.botAlgorithm })
+					? DiceChess.shouldBotOfferDraw(
+							currentDfen,
+							{ algorithm: this.botAlgorithm },
+							getPracticeBotRegistry(DiceChess),
+						)
 					: false;
 			if (wantsDraw) {
 				this.drawState = armDrawOffer(this.drawState, 'bot', this.drawRules).state;
@@ -1414,9 +1422,12 @@ export class PlayWithBotStore {
 				typeof DiceChess?.endTurn === 'function' ? DiceChess.endTurn(this.liveBoardFen) : null;
 			if (botFen && typeof DiceChess?.shouldBotAcceptDouble === 'function') {
 				const botDfen = botFen.trim().split(/\s+/).slice(0, 6).join(' ');
-				botAccepts = DiceChess.shouldBotAcceptDouble(botDfen, proposedBet, {
-					algorithm: this.botAlgorithm,
-				});
+				botAccepts = DiceChess.shouldBotAcceptDouble(
+					botDfen,
+					proposedBet,
+					{ algorithm: this.botAlgorithm },
+					getPracticeBotRegistry(DiceChess),
+				);
 			}
 		} catch (e) {
 			logger.error('Error checking bot accept double', e as Error);
@@ -1555,6 +1566,7 @@ export class PlayWithBotStore {
 				botAccepts = DiceChess.shouldBotAcceptDraw(
 					buildDfen(this.liveBoardFen, [], this.botColor),
 					{ algorithm: this.botAlgorithm },
+					getPracticeBotRegistry(DiceChess),
 				);
 			}
 		} catch (e) {

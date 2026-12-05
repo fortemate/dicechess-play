@@ -1,27 +1,8 @@
 // src/lib/playWithBot/playWithBot.worker.ts
 
-import * as DiceChessEngine from '@fortemate/dicechess-engine';
-import openingBook from './opening_book.json';
-
-const DiceChess = (DiceChessEngine as any).DiceChess;
-
-try {
-	const openingBookTsv = Object.entries(openingBook)
-		.map(([k, v]) => `${k}\t${v}`)
-		.join('\n');
-	if (
-		!DiceChess.registerOpeningBookBot(
-			openingBookTsv,
-			'aggressive',
-			'aggressive-book',
-			'Aggressive + Book',
-		)
-	) {
-		console.error("[Worker] Failed to register opening-book bot 'aggressive-book'");
-	}
-} catch (e) {
-	console.error('[Worker] Failed to register opening-book bot:', e);
-}
+import { DiceChess } from '@fortemate/dicechess-engine';
+import type { BotMove } from './playWithBotBot';
+import { getPracticeBotRegistry } from './practiceBotRegistry';
 
 type ClockOptions = { remainingMs: number; incrementMs: number };
 
@@ -35,7 +16,7 @@ export type WorkerRequest = {
 
 export type WorkerResponse = {
 	type: 'getBestMove';
-	payload: { moves: Array<{ from: string; to: string; promotion: string | null }> };
+	payload: { moves: BotMove[] };
 };
 
 export type WorkerError = {
@@ -47,7 +28,8 @@ export type WorkerError = {
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
 	try {
 		if (event.data.type === 'getBestMove') {
-			const result = DiceChess.getBestMove(event.data.payload.dfen, event.data.payload.options);
+			const { dfen, options } = event.data.payload;
+			const result = DiceChess.getBestMove(dfen, options, getPracticeBotRegistry(DiceChess));
 			const response: WorkerResponse = {
 				type: 'getBestMove',
 				payload: { moves: result?.moves || [] },
