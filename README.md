@@ -209,6 +209,7 @@ src/
 │   ├── authStore.svelte.ts    identity: guest by default, account once signed in (status/nickname/
 │   │                          externalId; `user:<uuid>` signed in, `guest:<uuid>` otherwise)
 │   ├── playWithBot/           bot-play core: store, engine worker, dice/history, opening book;
+│   │                          practiceBotRegistry — scoped bot lookup for practice games;
 │   │                          practiceSetup — the time controls and the start of a starter bot
 │   │                          game, shared by /play and /practice (#257)
 │   ├── arena/                 featured — which live game Arena features and when it gives way (a

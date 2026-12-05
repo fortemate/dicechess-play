@@ -44,7 +44,8 @@ function createMockDiceChess() {
 		}
 		return tree;
 	});
-	const getBestMove = vi.fn((_dfen: string, _options?: unknown) => ({
+	const registry = {};
+	const getBestMove = vi.fn((_dfen: string, _options?: unknown, _registry?: unknown) => ({
 		moves: [{ from: 'e7', to: 'e5', promotion: null }],
 	}));
 	const endTurn = vi.fn((fen: string) => {
@@ -53,9 +54,15 @@ function createMockDiceChess() {
 		return parts.join(' ');
 	});
 	// Both default to "no" so tests unrelated to draw offers are unaffected; override per-test.
-	const shouldBotAcceptDraw = vi.fn((_dfen: string, _options?: unknown) => false);
-	const shouldBotOfferDraw = vi.fn((_dfen: string, _options?: unknown) => false);
+	const shouldBotAcceptDraw = vi.fn(
+		(_dfen: string, _options?: unknown, _registry?: unknown) => false,
+	);
+	const shouldBotOfferDraw = vi.fn(
+		(_dfen: string, _options?: unknown, _registry?: unknown) => false,
+	);
 	return {
+		registry,
+		withOpeningBookBot: vi.fn(() => registry),
 		applyMove,
 		getLegalUciMoves,
 		getLegalTurnTree,
@@ -152,8 +159,9 @@ describe('PlayWithBotStore history scrubbing (issue #55)', () => {
 		// By now botTurn() has already rolled and selected its move (selectBestMove is called
 		// synchronously right after the roll settles, with no `await` in between — there's no real
 		// window for a scrub to land before this call, so it's a plain sanity check, not a race test).
-		const dfenUsedForSelection = mock.getBestMove.mock.calls.at(-1)?.[0] as string;
+		const [dfenUsedForSelection, , registry] = mock.getBestMove.mock.calls.at(-1)!;
 		expect(dfenUsedForSelection).toContain(' b ');
+		expect(registry).toBe(mock.registry);
 
 		// botTurn() is now suspended inside its per-move `await sleep(1000)`, about to apply its move —
 		// this IS a real yield point, and the one issue #55 was actually about. Scrub away from live
@@ -416,9 +424,10 @@ describe('PlayWithBotStore draw offers (shared lifecycle, #74)', () => {
 		await vi.advanceTimersByTimeAsync(1200);
 
 		expect(mock.shouldBotAcceptDraw).toHaveBeenCalledTimes(1);
-		const [dfen] = mock.shouldBotAcceptDraw.mock.calls[0];
+		const [dfen, , registry] = mock.shouldBotAcceptDraw.mock.calls[0];
 		expect(dfen.split(/\s+/)[1]).toBe('b'); // the bot's own perspective
 		expect(dfen.split(/\s+/)).toHaveLength(6); // no dice: none are rolled at a pre-roll gate
+		expect(registry).toBe(mock.registry);
 		expect(mock.getBestMove).not.toHaveBeenCalled(); // answered before it ever rolled
 
 		expect(store.gameStatus).toBe('draw');
@@ -447,9 +456,12 @@ describe('PlayWithBotStore draw offers (shared lifecycle, #74)', () => {
 		playOutPlayerTurn();
 
 		await vi.advanceTimersByTimeAsync(800); // botTurn() starts and arms its offer
+		expect(mock.shouldBotOfferDraw.mock.calls[0][2]).toBe(mock.registry);
 		expect(store.drawState.armed).toEqual(['bot']);
 		expect(store.activeDrawOffer).toBeNull(); // armed, but nothing delivered mid-turn
 		await vi.advanceTimersByTimeAsync(5000); // the bot's roll and moves, then its turn completes
+		expect(mock.getBestMove.mock.calls[0][2]).toBe(mock.registry);
+		expect(mock.withOpeningBookBot).toHaveBeenCalledTimes(1);
 
 		expect(store.activeDrawOffer).toBe('bot');
 		expect(store.isPreRollResponder).toBe(true);

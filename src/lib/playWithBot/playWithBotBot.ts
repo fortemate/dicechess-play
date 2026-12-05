@@ -1,9 +1,9 @@
 // src/lib/playWithBot/playWithBotBot.ts
 
 import { buildDfen } from '../../utils/fenUtils';
-import * as DiceChessEngine from '@fortemate/dicechess-engine';
+import { DiceChess as defaultEngine } from '@fortemate/dicechess-engine';
 import { logger } from '../utils/logger';
-import openingBook from './opening_book.json';
+import { getPracticeBotRegistry } from './practiceBotRegistry';
 
 /**
  * Wall-clock budget (ms) sent to the engine per bot move. Honoured by
@@ -13,25 +13,7 @@ import openingBook from './opening_book.json';
  */
 export const BOT_TIME_BUDGET_MS = 2500;
 
-let DiceChess = (DiceChessEngine as any).DiceChess;
-
-try {
-	const openingBookTsv = Object.entries(openingBook)
-		.map(([k, v]) => `${k}\t${v}`)
-		.join('\n');
-	if (
-		!DiceChess.registerOpeningBookBot(
-			openingBookTsv,
-			'aggressive',
-			'aggressive-book',
-			'Aggressive + Book',
-		)
-	) {
-		logger.error("Failed to register opening-book bot 'aggressive-book'");
-	}
-} catch (e) {
-	logger.error('Failed to register opening-book bot', e as Error);
-}
+let DiceChess = defaultEngine;
 
 /**
  * Statically injects a mock DiceChess instance for unit testing.
@@ -45,7 +27,7 @@ export function setBotDiceChessInstance(instance: any) {
  * Resets the injected DiceChess instance back to the original engine library.
  */
 export function resetBotDiceChessInstance() {
-	DiceChess = (DiceChessEngine as any).DiceChess;
+	DiceChess = defaultEngine;
 }
 
 /**
@@ -56,8 +38,8 @@ export interface BotMove {
 	from: string;
 	/** The destination square coordinate (e.g. 'e4'). */
 	to: string;
-	/** The promotion piece code if the move is a pawn promotion (e.g. 'q'), otherwise null. */
-	promotion: string | null;
+	/** The promotion piece code if the move is a pawn promotion (e.g. 'q'). */
+	promotion?: string | null;
 }
 
 type ClockOptions = { remainingMs: number; incrementMs: number };
@@ -190,7 +172,7 @@ export class PlayWithBotBot {
 			const options = clock
 				? { algorithm, clock }
 				: { algorithm, timeBudgetMs: BOT_TIME_BUDGET_MS };
-			const result = DiceChess.getBestMove(dfen, options);
+			const result = DiceChess.getBestMove(dfen, options, getPracticeBotRegistry(DiceChess));
 			return Promise.resolve(result?.moves || []);
 		} catch (e) {
 			logger.error(`Error getting bot moves with algorithm: ${algorithm}`, e as Error);

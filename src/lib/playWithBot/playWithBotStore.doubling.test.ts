@@ -79,12 +79,17 @@ function createMockDiceChess() {
 		return parts.join(' ');
 	});
 	const shouldBotAcceptDraw = vi.fn((_dfen: string, _options?: unknown) => false);
+	const registry = {};
 	const shouldBotAcceptDouble = vi.fn(
-		(_dfen: string, _stake?: number, _options?: unknown) => false,
+		(_dfen: string, _stake?: number, _options?: unknown, _registry?: unknown) => false,
 	);
-	const shouldBotOfferDouble = vi.fn((_dfen: string, _stake?: number, _options?: unknown) => false);
+	const shouldBotOfferDouble = vi.fn(
+		(_dfen: string, _stake?: number, _options?: unknown, _registry?: unknown) => false,
+	);
 	const shouldBotOfferDraw = vi.fn((_dfen: string, _options?: unknown) => false);
 	return {
+		registry,
+		withOpeningBookBot: vi.fn(() => registry),
 		applyMove,
 		getLegalUciMoves,
 		getLegalTurnTree,
@@ -151,7 +156,8 @@ describe('doubling mode and game-end correctness (issue #37)', () => {
 			await offered;
 
 			expect(mock.shouldBotAcceptDouble).toHaveBeenCalledTimes(1);
-			const [dfen, stake] = mock.shouldBotAcceptDouble.mock.calls[0];
+			const [dfen, stake, , registry] = mock.shouldBotAcceptDouble.mock.calls[0];
+			expect(registry).toBe(mock.registry);
 			expect(dfen.split(/\s+/)[1]).toBe('b'); // bot plays black — its perspective
 			expect(dfen.split(/\s+/)).toHaveLength(6); // no dice field on the decision dfen
 			expect(stake).toBe(20);
@@ -306,6 +312,7 @@ describe('doubling mode and game-end correctness (issue #37)', () => {
 
 			await store.botTurn();
 
+			expect(mock.shouldBotOfferDouble.mock.calls[0][3]).toBe(mock.registry);
 			expect(store.insufficientFundsForfeit).toBe(true);
 			expect(store.gameEndReason).toBe('double_declined');
 			// The player never saw the offer, so the DECLINE carries a reason that lets analytics
