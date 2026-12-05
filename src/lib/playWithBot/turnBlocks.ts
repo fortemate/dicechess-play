@@ -44,13 +44,13 @@ function recordMove(
 	if (!state.gameMoveHistoryMove) return;
 
 	const fen = prevState?.fen ?? state.fen;
-	const { from, to } = state.gameMoveHistoryMove;
+	const { from, to, castle } = state.gameMoveHistoryMove;
 	const pieceChar = from ? getPieceFromFen(fen, from) : null;
 	const pieceIcon = pieceChar ? PIECE_TO_UNICODE[pieceChar] : '';
 
 	const moveData = {
 		index,
-		text: formatMoveText(from, to),
+		text: castle ? (castle === 'kingSide' ? 'O-O' : 'O-O-O') : formatMoveText(from, to),
 		pieceIcon: pieceIcon || '',
 		pieceChar: pieceChar ?? null,
 	};

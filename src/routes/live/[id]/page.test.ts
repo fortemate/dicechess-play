@@ -986,6 +986,22 @@ describe('live board — a game by link the server holds (#276)', () => {
 		expect(queryByRole('button', { name: /draw/i })).toBeNull();
 	});
 
+	it('labels the invited board with the selected preset and Chess960 position before the roll', () => {
+		state.current = waiting({
+			gameRules: {
+				presetId: 'opening-pawn-960',
+				profile: 'dicechesscom',
+				layout: 'chess960',
+				rollPolicy: 'opening-pawn',
+				revision: 1,
+				initialDfen: 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w HFhf - 0 1',
+				scharnaglNumber: 0,
+			},
+		});
+		const { getByText } = render(LivePage);
+		expect(getByText('Chess960 position 0 with guaranteed opening pawn')).toBeTruthy();
+	});
+
 	it('cancels through the server and returns to the setup page only on its answer', async () => {
 		const store = reactiveStoreMock(waiting());
 		state.instance = store;

@@ -20,10 +20,12 @@
 	//   - `choicesClass`: classes for the block of choices above the button. Play folds the
 	//     choices away on a phone and keeps the button in view (#257); the choices stay mounted,
 	//     so they keep their values.
+	//   - `extraChoices`: controls that belong to just one game mode, shown after the colour.
 	//
 	// It sends nothing. The values are bound, in the caller's own vocabulary (`colorValues` maps
 	// the three colours to it), so each caller builds exactly the request it built before.
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Snippet } from 'svelte';
 	import RatedChoice from './RatedChoice.svelte';
 	import Spinner from './Spinner.svelte';
 	import Button from './ui/Button.svelte';
@@ -57,6 +59,7 @@
 		error?: string | null;
 		/** Classes for the block of choices, e.g. to fold it away on a narrow screen. */
 		choicesClass?: string;
+		extraChoices?: Snippet;
 		class?: string;
 	}
 
@@ -76,6 +79,7 @@
 		onstart,
 		error = null,
 		choicesClass = '',
+		extraChoices,
 		class: className = '',
 	}: Props = $props();
 
@@ -112,6 +116,8 @@
 				{colorNote ?? m.common_setup_color_drawn()}
 			</p>
 		{/if}
+
+		{@render extraChoices?.()}
 
 		{#if rating === 'choice'}
 			<RatedChoice bind:rated {name} />

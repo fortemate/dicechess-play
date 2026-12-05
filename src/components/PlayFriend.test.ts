@@ -1,8 +1,8 @@
+import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 
-// The friend tab of Play (#258). It starts the same game as the `/live` setup page, which keeps
-// its own tests; here the network edge is faked to pin what the tab sends and what it says.
+// The friend tab of Play (#258). Here the network edge is faked to pin what the tab sends and says.
 const api = vi.hoisted(() => ({ live: true, createGame: vi.fn() }));
 vi.mock('#lib/live/liveApi.js', () => ({
 	isLiveEnabled: () => api.live,
@@ -53,6 +53,8 @@ describe('PlayFriend', () => {
 
 	it('creates the game with the chosen clock and keeps the chosen colour for the creator', async () => {
 		const { getByRole } = render(PlayFriend);
+		expect(getByRole('checkbox', { name: 'Chess960' })).not.toBeChecked();
+		expect(getByRole('checkbox', { name: 'Guaranteed opening pawn' })).not.toBeChecked();
 		await fireEvent.click(getByRole('radio', { name: '10 min' }));
 		await fireEvent.click(getByRole('radio', { name: 'Black' }));
 		await fireEvent.click(getByRole('button', { name: 'Create game' }));
@@ -60,17 +62,41 @@ describe('PlayFriend', () => {
 		await waitFor(() =>
 			expect(location.href).toBe('https://play.example/live/g1?seat=tb&as=black'),
 		);
-		// The last argument asks the server to hold the game until the friend has joined (#276).
+		// Hold the game until the friend joins (#276) and leave its rules at the server default.
 		expect(api.createGame).toHaveBeenCalledExactlyOnceWith(
 			'guest-uuid',
 			'guest-uuid',
 			{ SuddenDeath: { initialSeconds: 600 } },
 			true,
+			undefined,
 		);
 		// The friend's link travels through session storage, never through the address.
 		expect(invite.rememberFriendInvite).toHaveBeenCalledExactlyOnceWith(
 			'g1',
 			'https://play.example/live/g1?seat=tw&as=white',
+		);
+	});
+
+	it.each([
+		[['Chess960'], 'dice-chess-960'],
+		[['Guaranteed opening pawn'], 'opening-pawn'],
+		[['Chess960', 'Guaranteed opening pawn'], 'opening-pawn-960'],
+	])('creates the variant for %j', async (choices, presetId) => {
+		const { getByRole } = render(PlayFriend);
+		await fireEvent.click(getByRole('radio', { name: '10 min' }));
+		await fireEvent.click(getByRole('radio', { name: 'Black' }));
+		for (const name of choices) await fireEvent.click(getByRole('checkbox', { name }));
+		await fireEvent.click(getByRole('button', { name: 'Create game' }));
+
+		await waitFor(() =>
+			expect(location.href).toBe('https://play.example/live/g1?seat=tb&as=black'),
+		);
+		expect(api.createGame).toHaveBeenCalledExactlyOnceWith(
+			'guest-uuid',
+			'guest-uuid',
+			{ SuddenDeath: { initialSeconds: 600 } },
+			true,
+			presetId,
 		);
 	});
 

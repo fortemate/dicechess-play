@@ -1,5 +1,5 @@
 import { apiBase } from './liveApi';
-import type { Players, TimeControl } from './liveTypes';
+import type { GameRules, Players, TimeControl } from './liveTypes';
 
 // REST client for the public replay endpoint (play-api #178, `GET /games/{id}/history`). The wire
 // mirrors play-api's `HistoryRoutes.scala` verbatim (camelCase) — do NOT reshape it here.
@@ -37,6 +37,7 @@ export interface GameHistory {
 	termination: string; // raw snake_case, e.g. "king_captured" — humanize before display
 	finishedAt: string; // ISO-8601
 	initialDfen: string;
+	gameRules?: GameRules;
 	turns: HistoryTurn[];
 	fairness: HistoryFairness;
 }

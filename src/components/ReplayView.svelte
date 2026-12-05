@@ -14,11 +14,11 @@
 	// its own cards as snippets. A replay is a page of the site, not a game in progress, so the
 	// site header stays.
 	import type { Snippet } from 'svelte';
-	import type { Key } from '@lichess-org/chessground/types';
 	import '@lichess-org/chessground/assets/chessground.base.css';
 	import '@lichess-org/chessground/assets/chessground.cburnett.css';
 	import { m } from '#lib/paraglide/messages.js';
 	import { buildTurnBlocks } from '#lib/playWithBot/turnBlocks.js';
+	import { lastMoveKeys } from '#lib/lastMove.js';
 	import type { ReplaySide } from '#lib/replay/replayView.js';
 	import type { BotMoveHistoryState } from '#lib/playWithBot/playWithBotHistory.svelte.js';
 	import Chessground from './lib/Chessground.svelte';
@@ -86,12 +86,8 @@
 	const bottom = $derived(orientation === 'white' ? white : black);
 
 	const historyBlocks = $derived(buildTurnBlocks(historyMap, maxMoveIndex));
-	const current = $derived(historyMap[String(currentMoveIndex)] ?? null);
-	const lastMove = $derived(
-		current?.gameMoveHistoryMove?.from
-			? ([current.gameMoveHistoryMove.from, current.gameMoveHistoryMove.to] as Key[])
-			: undefined,
-	);
+	const current = $derived(historyMap[String(currentMoveIndex)]);
+	const lastMove = $derived(lastMoveKeys(current));
 	const hasMoves = $derived(maxMoveIndex > 0);
 
 	function setMove(index: number) {

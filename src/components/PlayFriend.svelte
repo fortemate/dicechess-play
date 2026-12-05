@@ -2,16 +2,16 @@
 	// The friend tab of Play (#258): three steps that say how a game by link works, and the
 	// shared setup panel with "Create game".
 	//
-	// The start is the one the `/live` setup page makes (`friendGame.ts`): the creator goes
-	// straight to the board, where the invitation is shown (#256). A game by link is casual,
-	// because both seats are registered to the creator; the tab says so and points at the open
-	// tables for a rated game against a person.
+	// The creator goes straight to the board, where the invitation is shown (#256). A game by link
+	// is casual because both seats are registered to the creator. The tab points at the open tables
+	// for a rated game against a person.
 	//
 	// The third step says only what holds on every server: a server with play-api#334 holds the game
 	// until the friend has joined (#276), an older one starts it a few seconds after it is created.
 	import { resolve } from '$app/paths';
 	import { createFriendGame, FRIEND_COLOR_VALUES, type FriendColor } from '#lib/live/friendGame.js';
 	import { isLiveEnabled } from '#lib/live/liveApi.js';
+	import type { GameRulesPresetId } from '#lib/live/liveTypes.js';
 	import { timeControlChoices, timeControlPresets } from '#lib/live/timeControls.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import GameSetupPanel from './GameSetupPanel.svelte';
@@ -19,9 +19,16 @@
 
 	let time = $state(0);
 	let color = $state<FriendColor>('random');
+	let chess960 = $state(false);
+	let openingPawn = $state(false);
 	let creating = $state(false);
 	let error = $state<string | null>(null);
 	const timeGroups = $derived(timeControlChoices());
+	const variantId = $derived.by<GameRulesPresetId | undefined>(() => {
+		if (chess960 && openingPawn) return 'opening-pawn-960';
+		if (chess960) return 'dice-chess-960';
+		if (openingPawn) return 'opening-pawn';
+	});
 
 	const steps = $derived([
 		{ title: m.play_friend_step1_title(), text: m.play_friend_step1_text() },
@@ -40,6 +47,7 @@
 				(timeControlPresets[time] ?? timeControlPresets[0]).value,
 				color,
 				location.origin,
+				variantId,
 			);
 		} catch {
 			// An unreachable server and a malformed answer mean the same to the player.
@@ -128,7 +136,53 @@
 				busy={creating}
 				onstart={create}
 				{error}
-			/>
+			>
+				{#snippet extraChoices()}
+					<fieldset disabled={creating} class="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+						<legend class="mb-1 p-0 text-xs font-bold tracking-widest text-content-muted uppercase">
+							{m.play_friend_variant_legend()}
+						</legend>
+						<label
+							class="grid min-h-11 cursor-pointer grid-cols-[auto_1fr] content-center items-start gap-x-2 py-1 text-sm text-content has-disabled:cursor-not-allowed"
+						>
+							<input
+								type="checkbox"
+								bind:checked={chess960}
+								aria-labelledby="play-friend-chess960-label"
+								aria-describedby="play-friend-chess960-description"
+								class="mt-0.5 size-4 shrink-0 accent-primary focus-visible:focus-ring"
+							/>
+							<span id="play-friend-chess960-label">{m.play_friend_variant_chess960()}</span>
+							<span
+								id="play-friend-chess960-description"
+								class="col-start-2 text-xs text-content-muted"
+							>
+								{m.play_friend_variant_chess960_description()}
+							</span>
+						</label>
+						<label
+							class="grid min-h-11 cursor-pointer grid-cols-[auto_1fr] content-center items-start gap-x-2 py-1 text-sm text-content has-disabled:cursor-not-allowed"
+						>
+							<input
+								type="checkbox"
+								bind:checked={openingPawn}
+								aria-labelledby="play-friend-opening-pawn-label"
+								aria-describedby="play-friend-opening-pawn-description"
+								class="mt-0.5 size-4 shrink-0 accent-primary focus-visible:focus-ring"
+							/>
+							<span id="play-friend-opening-pawn-label">
+								{m.play_friend_variant_opening_pawn()}
+							</span>
+							<span
+								id="play-friend-opening-pawn-description"
+								class="col-start-2 text-xs text-content-muted"
+							>
+								{m.play_friend_variant_opening_pawn_description()}
+							</span>
+						</label>
+					</fieldset>
+				{/snippet}
+			</GameSetupPanel>
 			<p class="m-0 text-center text-xs text-content-muted">{m.play_friend_note()}</p>
 		{:else}
 			<p class="m-0 text-sm text-content-muted">{m.play_live_off()}</p>

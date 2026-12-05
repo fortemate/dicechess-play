@@ -13,6 +13,7 @@
 	import { resolve } from '$app/paths';
 	import { isLiveEnabled } from '#lib/live/liveApi.js';
 	import { fetchGameHistory, type GameHistory } from '#lib/live/historyApi.js';
+	import { gameRulesLabel } from '#lib/live/gameRulesLabel.js';
 	import { getContinuation } from '#lib/live/continuationApi.js';
 	import { resolveChainHead } from '#lib/live/continuationChain.js';
 	import { SPECTATE_PARAM } from '#lib/live/seatLink.js';
@@ -104,7 +105,9 @@
 	);
 
 	const reconstructed = $derived(
-		history ? reconstructServerHistory(history.initialDfen, history.turns) : null,
+		history
+			? reconstructServerHistory(history.initialDfen, history.turns, history.gameRules)
+			: null,
 	);
 
 	const blocks = $derived(
@@ -212,15 +215,17 @@
 	{@render message(m.games_replay_not_found(), m.games_replay_not_found_text())}
 {:else if history}
 	{@const game = history}
+	{@const meta = m.games_replay_meta_online({
+		kind: timeControlTerms(game.timeControl),
+		date: formatDate(game.finishedAt),
+	})}
+	{@const rulesLabel = gameRulesLabel(game.gameRules)}
 	<ReplayView
 		backHref={resolve('/games')}
 		backLabel={m.games_replay_back()}
 		white={{ ...white, sub: m.common_seat_white(), href: profileHref('white') }}
 		black={{ ...black, sub: m.common_seat_black(), href: profileHref('black') }}
-		meta={m.games_replay_meta_online({
-			kind: timeControlTerms(game.timeControl),
-			date: formatDate(game.finishedAt),
-		})}
+		meta={rulesLabel ? `${rulesLabel} · ${meta}` : meta}
 		historyMap={reconstructed?.historyMap ?? {}}
 		maxMoveIndex={reconstructed?.maxMoveIndex ?? 0}
 		gameKey={game.gameId}

@@ -223,6 +223,7 @@ src/
 │   ├── rules/                 seo.ts — shared origins for the prerendered rules page's absolute
 │   │                          canonical/OG URLs (#254); sitemap.xml/app.html hardcode the same
 │   ├── live/                  live-play client: liveGameStore, liveClient (WS + reconnect),
+│   │                          gameRulesLabel — variant labels shared by live and replay,
 │   │                          watching — what a spectator is told and offered (#263),
 │   │                          friendGame (create a game by link) and openTable (post a seek),
 │   │                          each shared by a tab of /play and its older page (#258),
