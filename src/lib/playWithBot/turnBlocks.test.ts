@@ -44,6 +44,20 @@ describe('buildTurnBlocks', () => {
 		expect(block.blackMoves[0]).toMatchObject({ index: 3, text: 'e7-e5', pieceChar: 'p' });
 	});
 
+	it.each([
+		['kingSide', 'h1', 'O-O'],
+		['queenSide', 'a1', 'O-O-O'],
+	] as const)('shows Chess960 %s castling notation', (castle, to, text) => {
+		const history: Record<string, BotMoveHistoryState> = {
+			'0': map[0],
+			'1': {
+				...map[1],
+				gameMoveHistoryMove: { from: 'e1', to, promotion: 'NONE', castle },
+			},
+		};
+		expect(buildTurnBlocks(history, 1)[0].whiteMoves[0]).toMatchObject({ text, pieceChar: 'K' });
+	});
+
 	it('starts a new block on a black→white transition', () => {
 		const twoTurns: Record<string, BotMoveHistoryState> = {
 			...map,

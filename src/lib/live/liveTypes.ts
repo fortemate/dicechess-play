@@ -1,9 +1,22 @@
 // Wire types for the play-api live protocol — a frozen mirror of the server's JSON
 // (dicechess-play-api). Do not "clean these up": they must match the server's codecs exactly.
 // ratingDomain is independent of rated: training uses rated=false; missing provenance stays unknown.
+// gameRules identifies the immutable rules and opening position when a friend game requests a preset.
 import type { MoveTree } from '../moveTreeWalker';
 
 export type Seat = 'White' | 'Black';
+
+export type GameRulesPresetId = 'dice-chess-960' | 'opening-pawn' | 'opening-pawn-960';
+
+export interface GameRules {
+	presetId: GameRulesPresetId | 'dice-chess';
+	profile: 'dicechesscom';
+	layout: 'classical' | 'chess960';
+	rollPolicy: 'standard' | 'opening-pawn';
+	revision: 1;
+	initialDfen: string;
+	scharnaglNumber?: number;
+}
 
 // `DoubleDeclined` is the additive member play-api ADR-0019 introduces for an explicit cube drop in a
 // staked game. The server may grow this list again; consumers keep `termination` as a string and
@@ -93,6 +106,7 @@ export interface Doubling {
 export interface PublicGameState {
 	version: number;
 	dfen: string;
+	gameRules?: GameRules;
 	activeSeat: Seat;
 	dicePending: boolean;
 	status: GameStatusWire;
@@ -238,6 +252,7 @@ export interface CreateGameResponse {
 	gameId: string;
 	commit: string;
 	tokens: SeatToken[];
+	gameRules?: GameRules;
 	// Present only when the game waits for both seats (play-api#334). A server that predates the gate
 	// ignores `awaitJoins` and answers without it: the game has then started at once.
 	startup?: PublicStartup | null;

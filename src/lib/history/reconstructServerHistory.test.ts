@@ -1,10 +1,37 @@
 import { describe, it, expect } from 'vitest';
 import { reconstructServerHistory } from './reconstructServerHistory';
 import type { HistoryTurn } from '../live/historyApi';
+import { lastMoveKeys } from '../lastMove';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 describe('reconstructServerHistory', () => {
+	it('uses the recorded Chess960 layout when the board looks classical', () => {
+		const initialDfen = '4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1';
+		const turns: HistoryTurn[] = [
+			{
+				turnNumber: 1,
+				activeColor: 'White',
+				dice: [6, 4],
+				moves: ['e1h1'],
+				fenAfter: '4k3/8/8/8/8/8/8/R4RK1 b - - 1 1',
+			},
+		];
+		const { historyMap, maxMoveIndex } = reconstructServerHistory(initialDfen, turns, {
+			presetId: 'dice-chess-960',
+			revision: 1,
+			profile: 'dicechesscom',
+			layout: 'chess960',
+			rollPolicy: 'standard',
+			initialDfen,
+			scharnaglNumber: 518,
+		});
+		expect(maxMoveIndex).toBe(1);
+		expect(historyMap[0].fen).toBe(initialDfen);
+		expect(historyMap[1].fen).toBe('4k3/8/8/8/8/8/8/R4RK1 w - - 1 1');
+		expect(lastMoveKeys(historyMap[1])).toEqual(['e1', 'h1', 'g1', 'f1']);
+	});
+
 	it('seeds index 0 with the initial position, even for a game with no turns', () => {
 		const { historyMap, maxMoveIndex } = reconstructServerHistory(START, []);
 		expect(historyMap).toEqual({

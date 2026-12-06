@@ -3,6 +3,7 @@
 import type { TurnBlock } from '../types';
 import type { DiceChessTurnHistory } from '../localGamesDB';
 import { buildTurnBlocks } from './turnBlocks';
+import type { BoardMove } from '../lastMove';
 
 /**
  * State representing a single move position in the bot-play history map.
@@ -11,7 +12,7 @@ export interface BotMoveHistoryState {
 	fen: string;
 	active_color: 'w' | 'b';
 	dices: { value: string; allowed: boolean; used: boolean }[];
-	gameMoveHistoryMove: { from: string; to: string; promotion: string } | null;
+	gameMoveHistoryMove: BoardMove | null;
 	leftTime?: { [playerId: string]: number };
 }
 

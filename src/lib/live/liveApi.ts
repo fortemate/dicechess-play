@@ -1,4 +1,10 @@
-import type { CreateGameResponse, GameMoves, PublicGameState, TimeControl } from './liveTypes';
+import type {
+	CreateGameResponse,
+	GameMoves,
+	GameRulesPresetId,
+	PublicGameState,
+	TimeControl,
+} from './liveTypes';
 
 // REST + WebSocket-URL helpers against play-api. The base URL is configured via VITE_PLAY_API_URL;
 // when empty, live play is disabled (and so is finished-game recording — see ingest/ingestClient.ts,
@@ -15,22 +21,31 @@ export function isLiveEnabled(): boolean {
 
 /**
  * Create a game; returns the game id, the dice commitment, and a join token per seat. A `timeControl`
- * is sent only when given — omitting it lets the server default to Unlimited. `awaitJoins` asks for a
+ * is sent only when given, leaving the server to apply its default otherwise. `awaitJoins` asks for a
  * game by link that waits for both seats before its first roll (play-api#334); the response's
- * `startup` says whether the server granted it.
+ * `startup` says whether the server granted it. An explicit `variantId` has to be acknowledged,
+ * since an older server can ignore the field and still return tokens for a classic game.
  */
 export async function createGame(
 	white: string,
 	black: string,
 	timeControl?: TimeControl | null,
 	awaitJoins = false,
+	variantId?: GameRulesPresetId,
 ): Promise<CreateGameResponse> {
-	const body: { white: string; black: string; timeControl?: TimeControl; awaitJoins?: boolean } = {
+	const body: {
+		white: string;
+		black: string;
+		timeControl?: TimeControl;
+		awaitJoins?: boolean;
+		variantId?: GameRulesPresetId;
+	} = {
 		white,
 		black,
 	};
 	if (timeControl) body.timeControl = timeControl;
 	if (awaitJoins) body.awaitJoins = true;
+	if (variantId) body.variantId = variantId;
 	const res = await fetch(`${apiBase()}/games`, {
 		method: 'POST',
 		// `credentials: 'include'` because #235 made this path session-aware: the session WINS and the body's
@@ -42,7 +57,11 @@ export async function createGame(
 		body: JSON.stringify(body),
 	});
 	if (!res.ok) throw new Error(`createGame failed: ${res.status}`);
-	return (await res.json()) as CreateGameResponse;
+	const game = (await res.json()) as CreateGameResponse;
+	if (variantId && game.gameRules?.presetId !== variantId) {
+		throw new Error('Server did not confirm the requested game variant');
+	}
+	return game;
 }
 
 /** Fetch the current public state of a game (e.g. before connecting, or for a spectator). */

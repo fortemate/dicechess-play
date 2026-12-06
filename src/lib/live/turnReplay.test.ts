@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { dieStateFromValue, expandTurn } from './turnReplay';
+import { boardMoveKeys } from '../lastMove';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 // Mid-turn (not the fully-completed turn's fen_after): the mover's side does NOT flip after a single
@@ -19,6 +20,36 @@ describe('dieStateFromValue', () => {
 });
 
 describe('expandTurn', () => {
+	it('replays a classical castle and spends both dice without Chess960 move metadata', () => {
+		const fen = '4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1';
+		const dice = [6, 4].map((value) => dieStateFromValue(value, 'w'));
+		const { entries } = expandTurn(fen, 'w', dice, ['e1g1']);
+		expect(entries[0].fen).toBe('4k3/8/8/8/8/8/8/R4RK1 w - - 1 1');
+		expect(entries[0].move).toEqual({ from: 'e1', to: 'g1', promotion: 'NONE' });
+		expect(entries[0].dices.map((die) => die.used)).toEqual([true, true]);
+		expect(dice.map((die) => die.used)).toEqual([false, false]);
+	});
+
+	it.each([
+		['6KR', 'H', 'g1h1', '5RK1', ['g1', 'h1', 'f1']], // stationary king
+		['4KR2', 'F', 'e1f1', '5RK1', ['e1', 'f1', 'g1']], // stationary rook
+		['5KR1', 'G', 'f1g1', '5RK1', ['f1', 'g1']], // swap
+		['2RK4', 'C', 'd1c1', '2KR4', ['d1', 'c1']], // queenside swap
+		['R3K3', 'A', 'e1a1', '2KR4', ['e1', 'a1', 'c1', 'd1']], // both travel
+	])('replays a Chess960 castle from %s with right %s', (rank, right, uci, landed, keys) => {
+		const fen = `4k3/8/8/8/8/8/P7/${rank} w ${right} - 0 1`;
+		const dice = [6, 4, 1].map((value) => dieStateFromValue(value, 'w'));
+		const { entries } = expandTurn(fen, 'w', dice, [uci, 'a2a3'], {
+			layout: 'chess960',
+			rollPolicy: 'opening-pawn',
+		});
+		expect(entries).toHaveLength(2);
+		expect(entries[0].fen).toBe(`4k3/8/8/8/8/8/P7/${landed} w - - 1 1`);
+		expect(boardMoveKeys(entries[0].move)).toEqual(keys);
+		expect(entries[0].dices.map((die) => die.used)).toEqual([true, true, false]);
+		expect(entries[1].dices.map((die) => die.used)).toEqual([true, true, true]);
+	});
+
 	it('produces one PASS entry when the turn has no legal move, without touching the fen', () => {
 		const dice = [dieStateFromValue(6, 'w')]; // K, no legal king move from the start position
 		const { entries, resultFen } = expandTurn(START, 'w', dice, []);
@@ -54,6 +85,16 @@ describe('expandTurn', () => {
 		// reject it; the walk should stop with only the first move recorded.
 		const { entries, resultFen } = expandTurn(START, 'w', dice, ['e2e4', 'e2e4']);
 		expect(entries).toHaveLength(1);
+		expect(resultFen).toBe(AFTER_E4);
+	});
+
+	it('skips short tokens and keeps only the replayed prefix after malformed coordinates', () => {
+		const dice = [1, 1].map((value) => dieStateFromValue(value, 'w'));
+		const { entries, resultFen } = expandTurn(START, 'w', dice, ['e2', 'e2e4', 'd2z4', 'd2d4']);
+		expect(entries.map((entry) => entry.move)).toEqual([
+			{ from: 'e2', to: 'e4', promotion: 'NONE' },
+		]);
+		expect(entries[0].dices.map((die) => die.used)).toEqual([true, false]);
 		expect(resultFen).toBe(AFTER_E4);
 	});
 

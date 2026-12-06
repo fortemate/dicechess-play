@@ -1,7 +1,7 @@
 // Wire types for the rematch protocol (play-api ADR 007 / rematch-v1).
 // Do not modify field shapes: they mirror the server codecs in RematchWire.scala.
 
-import type { Seat, TimeControl } from './liveTypes';
+import type { GameRules, Seat, TimeControl } from './liveTypes';
 
 export type RematchAction = 'propose' | 'accept' | 'decline' | 'cancel';
 
@@ -14,6 +14,7 @@ export interface RematchSettings {
 	timeControl: TimeControl;
 	rated: boolean;
 	mode: string;
+	gameRules?: GameRules;
 }
 
 export interface RematchJoin {

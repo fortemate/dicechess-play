@@ -1,6 +1,7 @@
 import type { BotMoveHistoryState } from '../playWithBot/playWithBotHistory.svelte';
 import type { HistoryTurn } from '../live/historyApi';
-import { dieStateFromValue, expandTurn } from '../live/turnReplay';
+import { dieStateFromValue, engineOptions, expandTurn } from '../live/turnReplay';
+import type { GameRules } from '../live/liveTypes';
 import type { ReconstructedHistory } from './reconstructHistory';
 
 /**
@@ -19,11 +20,13 @@ import type { ReconstructedHistory } from './reconstructHistory';
 export function reconstructServerHistory(
 	initialDfen: string,
 	turns: HistoryTurn[],
+	gameRules?: GameRules,
 ): ReconstructedHistory {
 	const historyMap: Record<string, BotMoveHistoryState> = {};
 	historyMap['0'] = { fen: initialDfen, active_color: 'w', dices: [], gameMoveHistoryMove: null };
 	let index = 0;
 	let fen = initialDfen;
+	const options = engineOptions(gameRules);
 
 	turns.forEach((turn, turnIndex) => {
 		const color: 'w' | 'b' = turn.activeColor === 'White' ? 'w' : 'b';
@@ -37,7 +40,7 @@ export function reconstructServerHistory(
 			historyMap[String(index)] = { fen, active_color: color, dices, gameMoveHistoryMove: null };
 		}
 
-		const { entries } = expandTurn(fen, color, dices, turn.moves);
+		const { entries } = expandTurn(fen, color, dices, turn.moves, options);
 		for (const entry of entries) {
 			index += 1;
 			historyMap[String(index)] = {

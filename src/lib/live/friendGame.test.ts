@@ -74,4 +74,42 @@ describe('createFriendGame', () => {
 			'example-white-capability',
 		);
 	});
+
+	it('hands over the invitation once the server confirms the requested variant', async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({ ...fixtures.createdWaiting, gameRules: { presetId: 'opening-pawn' } }),
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		const board = await createFriendGame(null, 'White', 'https://play.test', 'opening-pawn');
+		const gameId: string = fixtures.createdWaiting.gameId;
+		const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+		expect(body).toEqual({
+			white: 'guest-1',
+			black: 'guest-1',
+			awaitJoins: true,
+			variantId: 'opening-pawn',
+		});
+		expect(board).toContain('example-white-capability');
+		expect(recallFriendInvite(gameId)).toContain('example-black-capability');
+	});
+
+	it.each([undefined, { presetId: 'dice-chess-960' }])(
+		'keeps the invitation private without confirmation of the requested variant (%j)',
+		async (gameRules) => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn().mockResolvedValue({
+					ok: true,
+					json: async () => ({ ...fixtures.createdWaiting, gameRules }),
+				}),
+			);
+
+			await expect(
+				createFriendGame(null, 'White', 'https://play.test', 'opening-pawn'),
+			).rejects.toThrow('Server did not confirm the requested game variant');
+			expect(recallFriendInvite(fixtures.createdWaiting.gameId)).toBeNull();
+		},
+	);
 });

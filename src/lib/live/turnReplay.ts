@@ -1,7 +1,9 @@
 import { getPieceFromFen, buildDfen, getDieValue, DICE_TO_CHAR_MAP } from '../../utils/fenUtils';
 import type { DieState } from '../playWithBot/playWithBotDice.svelte';
 import { logger } from '../utils/logger';
-import { DiceChess } from '@fortemate/dicechess-engine/rules';
+import { DiceChess, type RulesOptions } from '@fortemate/dicechess-engine/rules';
+import type { BoardMove } from '../lastMove';
+import type { GameRules } from './liveTypes';
 
 // Engine-driven replay of a single turn's UCI micro-moves — shared by the live store (replaying a
 // joining client's backlog, or an incremental TurnPlayed) and archived-game replay
@@ -26,7 +28,14 @@ export function dieStateFromValue(value: number, color: 'w' | 'b'): DieState {
 export interface TurnMoveEntry {
 	fen: string;
 	dices: DieState[];
-	move: { from: string; to: string; promotion: string };
+	move: BoardMove;
+}
+
+/** Only the engine's options are accepted by its strict parser. */
+export function engineOptions(gameRules?: GameRules): RulesOptions | undefined {
+	if (!gameRules) return undefined;
+	const { profile, layout, rollPolicy } = gameRules;
+	return { profile, layout, rollPolicy };
 }
 
 function markDieUsed(diceState: DieState[], targetValue: number): void {
@@ -36,28 +45,45 @@ function markDieUsed(diceState: DieState[], targetValue: number): void {
 	}
 }
 
-function isCastlingKingMove(piece: string, from: string, dest: string): boolean {
-	if (piece.toLowerCase() !== 'k') return false;
-	const fromCol = from.codePointAt(0) ?? 0;
-	const destCol = dest.codePointAt(0) ?? 0;
-	return Math.abs(fromCol - destCol) === 2;
-}
-
-function consumePieceDice(
-	tempDiceState: DieState[],
+/** Identify a castle after the engine has accepted the move. Chess960 UCI targets its own rook. */
+export function castlingSide(
 	boardFen: string,
 	from: string,
-	dest: string,
-): void {
+	to: string,
+	layout?: RulesOptions['layout'],
+): BoardMove['castle'] {
 	const piece = getPieceFromFen(boardFen, from);
-	if (!piece) return;
-
-	markDieUsed(tempDiceState, getDieValue(piece));
-
-	// Handle castling rook die consumption
-	if (isCastlingKingMove(piece, from, dest)) {
-		markDieUsed(tempDiceState, getDieValue('r'));
+	if (piece?.toLowerCase() !== 'k' || from[1] !== to[1]) return undefined;
+	if (layout === 'chess960') {
+		if (getPieceFromFen(boardFen, to) !== (piece === 'K' ? 'R' : 'r')) return undefined;
+	} else if (Math.abs((from.codePointAt(0) ?? 0) - (to.codePointAt(0) ?? 0)) !== 2) {
+		return undefined;
 	}
+	return from[0] < to[0] ? 'kingSide' : 'queenSide';
+}
+
+export function consumeRookDie(dice: DieState[]): void {
+	markDieUsed(dice, getDieValue('r'));
+}
+
+function recordMove(
+	fen: string,
+	dice: DieState[],
+	from: string,
+	to: string,
+	promotion: string | undefined,
+	layout: RulesOptions['layout'],
+): BoardMove {
+	const castle = castlingSide(fen, from, to, layout);
+	const piece = getPieceFromFen(fen, from);
+	if (piece) markDieUsed(dice, getDieValue(piece));
+	if (castle) consumeRookDie(dice);
+	return {
+		from,
+		to,
+		promotion: promotion?.toUpperCase() ?? 'NONE',
+		...(layout === 'chess960' && castle ? { castle } : {}),
+	};
 }
 
 /** Walks a turn's UCI micro-moves through the engine, producing one entry per move — or one PASS
@@ -74,6 +100,7 @@ export function expandTurn(
 	color: 'w' | 'b',
 	dice: DieState[],
 	moves: string[],
+	options?: RulesOptions,
 ): { entries: TurnMoveEntry[]; resultFen: string } {
 	if (moves.length === 0) {
 		return {
@@ -114,9 +141,7 @@ export function expandTurn(
 			break;
 		}
 
-		consumePieceDice(tempDiceState, nextBoardFen, from, dest);
-
-		const applied = DiceChess.applyMove(currentDfen, from, dest, promo);
+		const applied = DiceChess.applyMove(currentDfen, from, dest, promo, options);
 		if (!applied) {
 			logger.error('expandTurn: replay rejected a server-confirmed move; turn truncated', {
 				move,
@@ -126,11 +151,12 @@ export function expandTurn(
 			break;
 		}
 
+		const recorded = recordMove(nextBoardFen, tempDiceState, from, dest, promo, options?.layout);
 		nextBoardFen = applied.split(/\s+/).slice(0, 6).join(' ');
 		entries.push({
 			fen: nextBoardFen,
 			dices: tempDiceState.map((d) => ({ ...d })),
-			move: { from, to: dest, promotion: promo ? promo.toUpperCase() : 'NONE' },
+			move: recorded,
 		});
 		previousApplied = applied;
 		currentDfen = applied;

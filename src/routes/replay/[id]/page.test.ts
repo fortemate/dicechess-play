@@ -128,6 +128,23 @@ describe('replay page — archive entry stays exact', () => {
 
 		expect(await findByText(/game ended/i)).toBeTruthy();
 	});
+
+	it('labels the recorded rules preset and Chess960 position in the replay', async () => {
+		historyApi.fetchGameHistory.mockResolvedValue({
+			...HISTORY,
+			gameRules: {
+				presetId: 'dice-chess-960',
+				profile: 'dicechesscom',
+				layout: 'chess960',
+				rollPolicy: 'standard',
+				revision: 1,
+				initialDfen: HISTORY.initialDfen,
+				scharnaglNumber: 518,
+			},
+		});
+		const { findByText } = render(ReplayPage);
+		expect(await findByText(/Chess960 position 518/)).toBeTruthy();
+	});
 });
 
 describe('replay page — what a game on the server shows', () => {

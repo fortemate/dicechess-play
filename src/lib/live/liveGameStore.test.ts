@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LiveGameStore } from './liveGameStore.svelte';
-import type { ClientCommand, PublicGameState, ServerEvent } from './liveTypes';
+import type { ClientCommand, GameRules, PublicGameState, ServerEvent } from './liveTypes';
 import { getPieceFromFen } from '../../utils/fenUtils';
 import { playCue, playDrawOfferSound } from '../sound';
 import { toastStore } from '../toastStore.svelte';
@@ -1791,6 +1791,94 @@ describe('LiveGameStore local legal turn tree (#204)', () => {
 		MockWebSocket.last!.onopen?.();
 		await vi.advanceTimersByTimeAsync(0);
 	}
+
+	const variant: GameRules = {
+		presetId: 'opening-pawn-960',
+		profile: 'dicechesscom',
+		layout: 'chess960',
+		rollPolicy: 'opening-pawn',
+		revision: 1,
+		initialDfen: '4k3/8/8/8/8/8/P7/6KR w H - 0 1',
+	};
+
+	it('plays a Chess960 castle on its own rook, then continues with the remaining pawn die', async () => {
+		const dfen = `${variant.initialDfen} KRP`;
+		const buildTree = vi.spyOn(DiceChess, 'getLegalTurnTree');
+		deliver(snapshot({ gameRules: variant, dfen, legalMoves: null }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(buildTree).toHaveBeenLastCalledWith(dfen, {
+			profile: 'dicechesscom',
+			layout: 'chess960',
+			rollPolicy: 'opening-pawn',
+		});
+		expect(live.legalMovesDests.get('g1')).toContain('h1');
+		live.handleBoardMove('g1', 'h1');
+		expect(getPieceFromFen(live.currentBoardFen, 'g1')).toBe('K');
+		expect(getPieceFromFen(live.currentBoardFen, 'f1')).toBe('R');
+		expect(getPieceFromFen(live.currentBoardFen, 'h1')).toBeNull();
+		expect(live.lastMove).toEqual(['g1', 'h1', 'f1']);
+		expect(live.availableDiceValues).toEqual([1]);
+		expect(played('castle')).toBe(1);
+		expect(submittedTurns()).toEqual([]);
+		live.handleBoardMove('a2', 'a3');
+		expect(submittedTurns()).toEqual([['g1h1', 'a2a3']]);
+	});
+
+	it('rebuilds the variant opening, castle and forced pass from a reconnect snapshot', async () => {
+		const dfen = `${variant.initialDfen} KR`;
+		await serverRules(null);
+		vi.mocked(getMoves).mockResolvedValue({
+			version: 0,
+			dfen,
+			dicePending: true,
+			legalMoves: { g1h1: {} },
+		});
+		deliver(snapshot({ dfen, gameRules: variant, legalMoves: null }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(getMoves).toHaveBeenCalledWith('g');
+		live.handleBoardMove('g1', 'h1');
+		expect(submittedTurns()).toEqual([['g1h1']]);
+
+		const previous = MockWebSocket.last!;
+		previous.onerror?.();
+		await vi.advanceTimersByTimeAsync(300);
+		expect(MockWebSocket.last).not.toBe(previous);
+		MockWebSocket.last!.onopen?.();
+		const blackFen = '4k3/8/8/8/8/8/P7/5RK1 b - - 1 1';
+		const nextWhiteFen = '4k3/8/8/8/8/8/P7/5RK1 w - - 2 2';
+		deliver({
+			Snapshot: {
+				v: 4,
+				state: {
+					version: 4,
+					dfen: `${nextWhiteFen} P`,
+					activeSeat: 'White',
+					dicePending: true,
+					status: { Active: {} },
+					clocks: null,
+					legalMoves: { a2a3: {} },
+					gameRules: variant,
+				},
+				history: [
+					{ seat: 'White', dice: [6, 4], moves: ['g1h1'], fenAfter: blackFen },
+					{ seat: 'Black', dice: [5, 5, 5], moves: [], fenAfter: nextWhiteFen },
+				],
+			},
+		});
+		expect(live.gameRules).toEqual(variant);
+		expect(live.maxMoveIndex).toBe(4);
+		expect(live.historyBlocks[0]?.whiteMoves[0]?.text).toBe('O-O');
+		expect(live.historyBlocks[0]?.blackMoves[0]?.text).toBe('PASS');
+		live.setMoveIndex(0);
+		expect(live.currentBoardFen).toBe(variant.initialDfen);
+		live.setMoveIndex(1);
+		expect(live.lastMove).toEqual(['g1', 'h1', 'f1']);
+		live.setMoveIndex(4);
+		expect(live.currentBoardFen).toBe(nextWhiteFen);
+		expect(submittedTurns()).toEqual([]);
+		live.handleBoardMove('a2', 'a3');
+		expect(submittedTurns()).toEqual([['a2a3']]);
+	});
 
 	it('plays elided rolls from one local tree per roll without requesting /moves', async () => {
 		const buildTree = vi.spyOn(DiceChess, 'getLegalTurnTree');

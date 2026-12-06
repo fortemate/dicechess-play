@@ -27,6 +27,7 @@
 	import Tag from '../../../components/ui/Tag.svelte';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import { LiveGameStore } from '#lib/live/liveGameStore.svelte.js';
+	import { gameRulesLabel } from '#lib/live/gameRulesLabel.js';
 	import { RematchStore } from '#lib/live/rematchStore.svelte.js';
 	import { SpectatorFollowStore } from '#lib/live/spectatorFollowStore.svelte.js';
 	import { isLiveEnabled } from '#lib/live/liveApi.js';
@@ -860,6 +861,10 @@
 	{/snippet}
 
 	{#snippet underBoard()}
+		{@const rulesLabel = gameRulesLabel(live.gameRules)}
+		{#if rulesLabel}
+			<Tag class="self-start">{rulesLabel}</Tag>
+		{/if}
 		{#if live.isManuallyBrowsing}
 			<Button variant="secondary" block onclick={() => setMove(live.maxMoveIndex)}>
 				{m.game_live_return_to_live()}

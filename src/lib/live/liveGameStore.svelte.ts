@@ -6,7 +6,13 @@ import { wsUrl, getMoves, getRulesVersion, liveGameExists } from './liveApi';
 import { bundledRulesVersion } from './rulesVersion';
 import { getGuestUuid } from '../ingest/guestIdentity';
 import { splitDfen, stripDfen } from './dfenUtils';
-import { dieStateFromValue, expandTurn } from './turnReplay';
+import {
+	castlingSide,
+	consumeRookDie,
+	dieStateFromValue,
+	engineOptions,
+	expandTurn,
+} from './turnReplay';
 import type {
 	ClientCommand,
 	Clocks,
@@ -19,6 +25,7 @@ import type {
 	SnapshotTurn,
 	Doubling,
 	GameResultWire,
+	GameRules,
 	MayOfferDrawBy,
 	Termination,
 	PublicRematchStartup,
@@ -33,7 +40,7 @@ import type { TurnBlock } from '../types';
 import { playCue, playDrawOfferSound } from '../sound';
 import { historyUci, moveCue, resultCue } from '../soundCues';
 import { ROLL_ANIMATION_MS, MOVE_STEP_MS, PASS_DWELL_MS, GAME_END_SUSPENSE_MS } from '../timings';
-import { lastMoveKeys } from '../lastMove';
+import { boardMoveKeys, lastMoveKeys } from '../lastMove';
 import { toastStore } from '../toastStore.svelte';
 import { preferencesStore } from '../preferencesStore.svelte';
 import { m } from '#lib/paraglide/messages.js';
@@ -102,6 +109,8 @@ export class LiveGameStore {
 	// Undefined means an older server did not say; false alone does not identify a casual game.
 	rated = $state<boolean | undefined>(undefined);
 	ratingDomain = $state<PublicGameState['ratingDomain']>(undefined);
+	gameRules = $state<GameRules | undefined>(undefined);
+	private readonly rulesOptions = $derived(engineOptions(this.gameRules));
 	onEnd?: ((over: Over) => void) | null = null;
 	onConnectionStatus?: ((status: ConnStatus) => void) | null = null;
 
@@ -186,17 +195,14 @@ export class LiveGameStore {
 		return source.map((d) => ({ ...d }));
 	});
 
-	/** [from, to] to highlight on the board — same index as currentBoardFen, except live: an own
+	/** Squares to highlight on the board — same index as currentBoardFen, except live: an own
 	 * move applies to liveFen optimistically before the server's TurnPlayed lands it in historyMap
 	 * (see completeMove/recordTurn), so pendingMoves (not yet confirmed) takes priority there. */
 	lastMove = $derived.by<Key[] | undefined>(() => {
 		if (this.viewedIndex !== null) return lastMoveKeys(this.historyMap[String(this.viewedIndex)]);
 		if (this.presentedIndex < this.maxMoveIndex)
 			return lastMoveKeys(this.historyMap[String(this.presentedIndex)]);
-		if (this.pendingMoves.length > 0) {
-			const uci = this.pendingMoves[this.pendingMoves.length - 1];
-			return [uci.slice(0, 2) as Key, uci.slice(2, 4) as Key];
-		}
+		if (this.pendingMoves.length > 0) return this.optimisticLastMove;
 		return lastMoveKeys(this.historyMap[String(this.maxMoveIndex)]);
 	});
 
@@ -215,6 +221,7 @@ export class LiveGameStore {
 	private client: LiveClient | null = null;
 	private version = -1;
 	private pendingMoves = $state<string[]>([]); // optimistic UCI buffer for the turn in progress
+	private optimisticLastMove = $state<Key[] | undefined>(undefined);
 	private turnTree = $state<MoveTree | null>(null);
 	private rulesCompatible: Promise<boolean> = Promise.resolve(false);
 	private rollDfen = '';
@@ -455,6 +462,7 @@ export class LiveGameStore {
 		this.players = null;
 		this.rated = undefined;
 		this.ratingDomain = undefined;
+		this.gameRules = undefined;
 		this.drawOffer = null;
 		this.drawOfferedBy = null;
 		this.mayOfferDraw = null;
@@ -704,6 +712,7 @@ export class LiveGameStore {
 		this.players = state.players ?? null;
 		this.rated = state.rated;
 		this.ratingDomain = state.ratingDomain;
+		this.gameRules = state.gameRules;
 		this.doubling = state.doubling ?? null;
 		this.rematchStartup = state.rematchStartup ?? null;
 		this.startup = state.startup ?? null;
@@ -721,7 +730,15 @@ export class LiveGameStore {
 		// LiveClient reattaches a dropped connection transparently, without the page re-running
 		// connect()/reset() (see liveClient.ts), so the store's historyMap from before the drop is
 		// still there when a resync Snapshot arrives — appending onto it would duplicate every turn.
-		if (history !== undefined) this.rebuildHistory(history);
+		if (history !== undefined) {
+			// A timer from the previous presentation must not advance into the rebuilt backlog.
+			this.epoch += 1;
+			this.isAnimatingRoll = false;
+			this.passNoticeSeat = null;
+			this.rebuildHistory(history);
+			if (this.viewedIndex !== null && this.viewedIndex > this.maxMoveIndex)
+				this.viewedIndex = null;
+		}
 
 		if ('Ended' in state.status) {
 			this.liveFen = stripDfen(state.dfen);
@@ -770,6 +787,7 @@ export class LiveGameStore {
 		this.liveFen = fen6;
 		this.liveActiveColor = activeSeat === 'White' ? 'w' : 'b';
 		this.pendingMoves = [];
+		this.pendingPromotion = null;
 		this.isDicePending = dicePending;
 		this.liveDice = dicePending ? dice.map((value) => ({ value, allowed: true, used: false })) : [];
 		this.confirmedDice = this.liveDice.map((d) => ({ ...d }));
@@ -809,7 +827,9 @@ export class LiveGameStore {
 		if (this.pendingMoves.length > 0 || this.pendingPromotion !== null) return;
 		if (compatible) {
 			try {
-				const tree = DiceChess.getLegalTurnTree(rollDfen) as MoveTree | null;
+				const tree = this.rulesOptions
+					? DiceChess.getLegalTurnTree(rollDfen, this.rulesOptions)
+					: DiceChess.getLegalTurnTree(rollDfen);
 				if (tree !== null && tree !== undefined) {
 					this.turnTree = tree;
 					return;
@@ -961,6 +981,7 @@ export class LiveGameStore {
 			const finished = finishedFromHistory(history);
 			this.players = history.players;
 			this.rated = history.rated;
+			this.gameRules = history.gameRules;
 			// No snapshot ever arrived on this path, so the board is still at the starting position:
 			// put the final one under it before the end screen names a winner.
 			this.liveFen = finished.finalFen;
@@ -1137,29 +1158,33 @@ export class LiveGameStore {
 		const dice = this.liveDice
 			.filter((d, i) => d.allowed && (!d.used || i === dieIndex))
 			.map((d) => getDieValue(d));
-		const nextRaw = DiceChess.applyMove(buildDfen(oldFen, dice), orig, dest, promo);
+		const nextRaw = DiceChess.applyMove(
+			buildDfen(oldFen, dice, this.liveActiveColor),
+			orig,
+			dest,
+			promo,
+			this.rulesOptions,
+		);
 		if (!nextRaw) {
 			this.liveDice[dieIndex].used = false; // engine rejected; free the die
 			return;
 		}
 		this.liveFen = stripDfen(nextRaw);
-		playCue(moveCue(oldFen, orig + dest + (promo ?? '')));
-		this.consumeCastlingDie(orig, dest, getPieceFromFen(oldFen, orig));
-		this.pendingMoves.push(orig + dest + (promo ?? ''));
+		const uci = orig + dest + (promo ?? '');
+		const castle = castlingSide(oldFen, orig, dest, this.rulesOptions?.layout);
+		if (castle) consumeRookDie(this.liveDice);
+		playCue(castle ? 'castle' : moveCue(oldFen, uci));
+		this.optimisticLastMove = boardMoveKeys({
+			from: orig,
+			to: dest,
+			promotion: promo ?? 'NONE',
+			castle: this.rulesOptions?.layout === 'chess960' ? castle : undefined,
+		});
+		this.pendingMoves.push(uci);
 
 		const capturedKing = getPieceFromFen(oldFen, dest)?.toLowerCase() === 'k';
 		const turnComplete = capturedKing || walkMoveTree(this.turnTree, this.pendingMoves).isComplete;
 		if (turnComplete) this.submitTurn();
-	}
-
-	private consumeCastlingDie(orig: string, dest: string, piece: string | null): void {
-		if (piece?.toLowerCase() !== 'k') return;
-		const origCol = orig.codePointAt(0) ?? 0;
-		const destCol = dest.codePointAt(0) ?? 0;
-		if (Math.abs(origCol - destCol) !== 2) return;
-		const rookDie = getDieValue('r');
-		const i = this.liveDice.findIndex((d) => d.allowed && !d.used && getDieValue(d) === rookDie);
-		if (i !== -1) this.liveDice[i].used = true;
 	}
 
 	private submitTurn(): void {
@@ -1207,7 +1232,7 @@ export class LiveGameStore {
 	 * incrementally as DiceRolled/TurnPlayed events arrive live, but replayed here without pacing
 	 * (schedulePresentation), since a joining client shouldn't animate a backlog it never saw roll in. */
 	private replayHistory(history: SnapshotTurn[]): void {
-		let fen = START_FEN;
+		let fen = this.gameRules ? stripDfen(this.gameRules.initialDfen) : START_FEN;
 		for (const turn of history) {
 			const color: 'w' | 'b' = turn.seat === 'White' ? 'w' : 'b';
 			const diceState = turn.dice.map((value) => dieStateFromValue(value, color));
@@ -1256,7 +1281,7 @@ export class LiveGameStore {
 		dice: DieState[],
 		moves: string[],
 	): string {
-		const { entries, resultFen } = expandTurn(boardFen, color, dice, moves);
+		const { entries, resultFen } = expandTurn(boardFen, color, dice, moves, this.rulesOptions);
 		for (const entry of entries) {
 			const nextIndex = this.maxMoveIndex + 1;
 			this.historyMap[String(nextIndex)] = {
@@ -1338,7 +1363,7 @@ export class LiveGameStore {
 		this.presentedIndex = nextIndex;
 		this.updateClockTicking();
 		const move = entry.gameMoveHistoryMove;
-		if (before && move) playCue(moveCue(before, historyUci(move)));
+		if (before && move) playCue(move.castle ? 'castle' : moveCue(before, historyUci(move)));
 		return true;
 	}
 
