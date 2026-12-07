@@ -339,11 +339,8 @@ export class PlayWithBotStore {
 		// blocking canUserRoll/canUserDouble in the next game.
 		this.isAnimatingRoll = false;
 
-		if (colorPref === 'random') {
-			this.playerColor = Math.random() < 0.5 ? 'w' : 'b';
-		} else {
-			this.playerColor = colorPref === 'white' ? 'w' : 'b';
-		}
+		const playerIsWhite = colorPref === 'random' ? Math.random() < 0.5 : colorPref === 'white';
+		this.playerColor = playerIsWhite ? 'w' : 'b';
 
 		this.viewedIndex = null;
 		const startFen = this.openingPawn ? this.initialFen : this.parsedDfen.fen || this.initialFen;
