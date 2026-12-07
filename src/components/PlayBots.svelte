@@ -21,6 +21,7 @@
 	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { authStore } from '#lib/authStore.svelte.js';
+	import { supportsPracticeOpeningPawn } from '#lib/bots.js';
 	import { describeStartFailure, startBotGame } from '#lib/catalog/botChallenge.js';
 	import {
 		fetchCatalog,
@@ -208,6 +209,7 @@
 	// of the game are never an unseen default.
 	function select(entry: BotEntry | undefined) {
 		if (!entry) return;
+		if (selectedKey !== entry.key) practiceOpeningPawn = false;
 		selectedKey = entry.key;
 		tableTerms = entry.kind === 'table' ? (entry.tables[0]?.terms ?? null) : null;
 	}
@@ -228,7 +230,11 @@
 
 	let practiceTime = $state(storedPracticeTimeIndex());
 	let practiceColor = $state<PracticeColor>(preferencesStore.playerColorPreference);
+	let practiceOpeningPawn = $state(false);
 	const practiceGroups = $derived(practiceTimeGroups());
+	const canChooseOpeningPawn = $derived(
+		selected.kind === 'starter' && supportsPracticeOpeningPawn(selected.id),
+	);
 
 	type ArenaColor = 'random' | 'White' | 'Black';
 	// The setup panel speaks of three colours; the request names a seat or leaves it out.
@@ -310,7 +316,12 @@
 	);
 
 	function startStarter(algorithm: string) {
-		startPracticeGame({ algorithm, color: practiceColor, timeIndex: practiceTime });
+		startPracticeGame({
+			algorithm,
+			color: practiceColor,
+			timeIndex: practiceTime,
+			...(canChooseOpeningPawn && practiceOpeningPawn ? { openingPawn: true } : {}),
+		});
 		void goto(resolve('/practice'));
 	}
 
@@ -474,6 +485,9 @@
 		if (selected.kind === 'starter') {
 			const preset = PRACTICE_TIME_PRESETS[practiceTime] ?? PRACTICE_TIME_PRESETS[0];
 			parts.push(practiceTimeLabel(preset), colorWord(practiceColor));
+			if (canChooseOpeningPawn && practiceOpeningPawn) {
+				parts.push(m.play_friend_variant_opening_pawn());
+			}
 		} else if (selected.kind === 'arena') {
 			const preset = botTimeControlPresets[arenaTime] ?? botTimeControlPresets[0];
 			parts.push(
@@ -702,7 +716,32 @@
 					onstart={start}
 					{error}
 					{choicesClass}
-				/>
+				>
+					{#snippet extraChoices()}
+						{#if canChooseOpeningPawn}
+							<label
+								class="grid min-h-11 cursor-pointer grid-cols-[auto_1fr] content-center items-start gap-x-2 py-1 text-sm text-content has-disabled:cursor-not-allowed"
+							>
+								<input
+									type="checkbox"
+									bind:checked={practiceOpeningPawn}
+									aria-labelledby="play-practice-opening-pawn-label"
+									aria-describedby="play-practice-opening-pawn-description"
+									class="mt-0.5 size-4 shrink-0 accent-primary focus-visible:focus-ring"
+								/>
+								<span id="play-practice-opening-pawn-label">
+									{m.play_friend_variant_opening_pawn()}
+								</span>
+								<span
+									id="play-practice-opening-pawn-description"
+									class="col-start-2 text-xs text-content-muted"
+								>
+									{m.play_friend_variant_opening_pawn_description()}
+								</span>
+							</label>
+						{/if}
+					{/snippet}
+				</GameSetupPanel>
 			{:else if selected.kind === 'arena'}
 				<GameSetupPanel
 					name="play-arena"

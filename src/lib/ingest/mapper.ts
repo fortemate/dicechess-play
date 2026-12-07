@@ -98,14 +98,22 @@ function deriveTermination(finalFen: string, result: number): string {
 
 /** Build the analytics ingest payload from a finished local game record. */
 export function toGameIngest(record: LocalGameRecord, guestExternalId: string): GameIngestWire {
-	const turns: TurnInputWire[] = record.moves_history.map((turn) => ({
+	const finalTurn = record.moves_history.at(-1);
+	// An interrupted roll stays visible in local history. Configured replay accepts an empty
+	// turn only as a completed pass, which changes the active side.
+	const interruptedRoll =
+		record.game_rules &&
+		finalTurn?.moves.length === 0 &&
+		finalTurn.start_dfen.split(/\s+/)[1] === finalTurn.end_dfen.split(/\s+/)[1];
+	const recordedTurns = interruptedRoll ? record.moves_history.slice(0, -1) : record.moves_history;
+	const turns: TurnInputWire[] = recordedTurns.map((turn) => ({
 		turn_number: turn.turn_number,
 		active_color: colorOf(turn.active_color),
 		dice: decodeDice(turn.start_dfen),
 		moves: turn.moves.map((m) => m.uci),
 	}));
 
-	const finalFen = record.moves_history.at(-1)?.end_dfen ?? START_FEN;
+	const finalFen = finalTurn?.end_dfen ?? START_FEN;
 	const guest = guestPlayer(guestExternalId);
 	const bot = botPlayer(record.bot_id);
 	const playerIsWhite = record.player_color === 'WHITE';
@@ -159,8 +167,9 @@ export function toGameIngest(record: LocalGameRecord, guestExternalId: string): 
 		stake_currency: stakeCurrency,
 		white_player: playerIsWhite ? guest : bot,
 		black_player: playerIsWhite ? bot : guest,
-		initial_fen: initialFen(record.moves_history),
+		initial_fen: record.game_rules?.initial_dfen ?? initialFen(record.moves_history),
 		turns,
 		events: record.events ?? [],
+		...(record.game_rules ? { game_rules: record.game_rules } : {}),
 	};
 }

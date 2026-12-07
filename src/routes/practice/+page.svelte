@@ -92,7 +92,12 @@
 	});
 
 	function startGame() {
-		startPracticeGame({ algorithm: selectedAlgo, color: selectedColor, timeIndex: selectedTime });
+		startPracticeGame({
+			algorithm: selectedAlgo,
+			color: selectedColor,
+			timeIndex: selectedTime,
+			openingPawn: store.openingPawn,
+		});
 	}
 
 	// The board is the primary element: hide the app chrome while a game is on screen.

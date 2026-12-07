@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { RulesOptions } from '@fortemate/dicechess-engine';
 import {
 	PlayWithBotStore,
 	setDiceChessInstance,
@@ -7,6 +8,8 @@ import {
 import { preferencesStore } from '../preferencesStore.svelte';
 import { initialDrawOfferState } from '../draw/drawRules';
 import { playCue } from '../sound';
+import * as localGamesDB from '../localGamesDB';
+import { MOVE_STEP_MS, PASS_DWELL_MS, ROLL_ANIMATION_MS } from '../timings';
 
 // jsdom has no media playback; the cues the store asks for are what these tests check.
 vi.mock('../sound', () => ({ playCue: vi.fn(), preloadSounds: vi.fn() }));
@@ -63,6 +66,13 @@ function createMockDiceChess() {
 	return {
 		registry,
 		withOpeningBookBot: vi.fn(() => registry),
+		requiredRandomDice: vi.fn((firstTurn: boolean, _options?: RulesOptions) => (firstTurn ? 2 : 3)),
+		prepareRoll: vi.fn(
+			(randomFaces: readonly number[], firstTurn: boolean, _options?: RulesOptions) => ({
+				kind: 'pool' as const,
+				dice: firstTurn ? [1, ...randomFaces] : [...randomFaces],
+			}),
+		),
 		applyMove,
 		getLegalUciMoves,
 		getLegalTurnTree,
@@ -72,6 +82,132 @@ function createMockDiceChess() {
 		shouldBotOfferDraw,
 	};
 }
+
+describe('PlayWithBotStore guaranteed opening pawn', () => {
+	const options = { rollPolicy: 'opening-pawn' };
+	let store: PlayWithBotStore;
+	let mock: ReturnType<typeof createMockDiceChess>;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.spyOn(Math, 'random').mockReturnValue(0.8); // every sampled face is a queen
+		mock = createMockDiceChess();
+		setDiceChessInstance(mock);
+		store = new PlayWithBotStore();
+		preferencesStore.autoRollDice = false;
+	});
+
+	afterEach(() => {
+		store.endSession();
+		resetDiceChessInstance();
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	async function rollPlayerDice() {
+		const rolled = store.rollDice();
+		await vi.advanceTimersByTimeAsync(ROLL_ANIMATION_MS);
+		await rolled;
+	}
+
+	it.each(['white', 'black'] as const)(
+		'gives both sides one guaranteed opening pawn when the human plays %s, even if White passes',
+		async (humanColor) => {
+			// White's first roll passes. Black can spend the pawn, so the bot search also
+			// sees the prepared pool when it plays Black.
+			mock.getLegalUciMoves.mockImplementation((dfen) => (dfen.includes(' b ') ? ['e7e5'] : []));
+			mock.getLegalTurnTree.mockImplementation((dfen) =>
+				dfen.includes(' b ') ? { e7e5: {} } : {},
+			);
+			store.startNewGame(humanColor, 'greedy', true);
+
+			if (humanColor === 'white') {
+				await rollPlayerDice();
+				await vi.advanceTimersByTimeAsync(PASS_DWELL_MS + ROLL_ANIMATION_MS + MOVE_STEP_MS);
+			} else {
+				await vi.advanceTimersByTimeAsync(500 + ROLL_ANIMATION_MS + PASS_DWELL_MS);
+				await rollPlayerDice();
+				store.handleBoardMove('e7', 'e5');
+			}
+
+			expect(
+				store.turnHistory.map(({ active_color, start_dfen, moves }) => ({
+					color: active_color,
+					dice: start_dfen.split(' ').at(-1),
+					moves: moves.map(({ uci }) => uci),
+				})),
+			).toEqual([
+				{ color: 'WHITE', dice: 'PQQ', moves: [] },
+				{ color: 'BLACK', dice: 'pqq', moves: ['e7e5'] },
+			]);
+			if (humanColor === 'white') {
+				const [rolledDfen, botOptions] = mock.getBestMove.mock.calls[0];
+				expect(rolledDfen).toContain(' b ');
+				expect(rolledDfen.split(' ').at(-1)?.toUpperCase()).toBe('PQQ');
+				expect(botOptions).toMatchObject({ algorithm: 'greedy' });
+				await rollPlayerDice();
+			} else {
+				await vi.advanceTimersByTimeAsync(800 + ROLL_ANIMATION_MS);
+			}
+
+			expect(mock.requiredRandomDice.mock.calls).toEqual([
+				[true, options],
+				[true, options],
+				[false, options],
+			]);
+			expect(mock.prepareRoll.mock.calls).toEqual([
+				[[5, 5], true, options],
+				[[5, 5], true, options],
+				[[5, 5, 5], false, options],
+			]);
+			expect(store.currentDice.map(({ value }) => value)).toEqual(['Q', 'Q', 'Q']);
+		},
+	);
+
+	it('saves the canonical opening and uses the ordinary setup for the next game by default', async () => {
+		const save = vi.spyOn(localGamesDB, 'saveLocalGame').mockResolvedValue();
+		const customFen = '4k3/8/8/8/8/8/P7/4K3 w - - 0 1';
+		store.customDfen = `${customFen} NNN`;
+		store.startNewGame('white', 'greedy', true);
+		expect(store.openingPawn).toBe(true);
+		expect(store.currentBoardFen).toBe(START_FEN);
+		await rollPlayerDice();
+		store.resignGame();
+
+		expect(save).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				game_rules: {
+					preset_id: 'opening-pawn',
+					profile: 'dicechesscom',
+					layout: 'classical',
+					roll_policy: 'opening-pawn',
+					revision: 1,
+					initial_dfen: START_FEN,
+				},
+			}),
+		);
+		await vi.advanceTimersByTimeAsync(1);
+		store.startNewGame('white', 'greedy');
+		expect(store.openingPawn).toBe(false);
+		await rollPlayerDice();
+		expect(store.currentDice.map(({ value }) => value)).toEqual(['N', 'N', 'N']);
+		expect(mock.requiredRandomDice).toHaveBeenCalledTimes(1);
+		expect(mock.prepareRoll).toHaveBeenCalledTimes(1);
+		store.resignGame();
+		expect(save.mock.lastCall?.[0].game_rules).toBeUndefined();
+	});
+
+	it('keeps the opening book bot on classic rules if a caller requests an opening pawn', async () => {
+		store.startNewGame('black', 'aggressive-book', true);
+		await vi.advanceTimersByTimeAsync(500 + ROLL_ANIMATION_MS);
+
+		expect(store.openingPawn).toBe(false);
+		expect(store.currentDice.map(({ value }) => value)).toEqual(['Q', 'Q', 'Q']);
+		expect(mock.requiredRandomDice).not.toHaveBeenCalled();
+		expect(mock.prepareRoll).not.toHaveBeenCalled();
+		expect(mock.getBestMove.mock.calls[0]?.[1]).toMatchObject({ algorithm: 'aggressive-book' });
+	});
+});
 
 describe('PlayWithBotStore history scrubbing (issue #55)', () => {
 	let store: PlayWithBotStore;

@@ -8,6 +8,7 @@ import {
 	getDieValue,
 } from '../../utils/fenUtils';
 import * as DiceChessEngine from '@fortemate/dicechess-engine';
+import type { PreparedRoll } from '@fortemate/dicechess-engine';
 import type { Key } from '@lichess-org/chessground/types';
 import { walkMoveTree, type MoveTree } from '../moveTreeWalker';
 import { toastStore } from '../toastStore.svelte';
@@ -24,6 +25,8 @@ import { playCue } from '../sound';
 import { moveCue, resultCue } from '../soundCues';
 import { ROLL_ANIMATION_MS, PASS_DWELL_MS } from '../timings';
 import { lastMoveKeys } from '../lastMove';
+import { supportsPracticeOpeningPawn } from '../bots';
+import { dieStateFromValue } from '../live/turnReplay';
 import {
 	answerDrawOffer,
 	armDrawOffer,
@@ -43,6 +46,7 @@ export type DrawSide = 'player' | 'bot';
 
 /** How long the bot dwells on a cube or draw decision before answering. */
 const BOT_DECISION_MS = 1200;
+const OPENING_PAWN_OPTIONS = { rollPolicy: 'opening-pawn' } as const;
 
 let DiceChess = (DiceChessEngine as any).DiceChess;
 
@@ -304,6 +308,7 @@ export class PlayWithBotStore {
 	}
 
 	startTime = $state<string>('');
+	openingPawn = $state(false);
 
 	private readonly initialFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -312,8 +317,13 @@ export class PlayWithBotStore {
 	}
 
 	/** Start a new local game against the bot */
-	startNewGame(colorPref: 'white' | 'black' | 'random' = 'white', algo: string = 'greedy') {
+	startNewGame(
+		colorPref: 'white' | 'black' | 'random' = 'white',
+		algo: string = 'greedy',
+		openingPawn = false,
+	) {
 		this.botAlgorithm = algo;
+		this.openingPawn = openingPawn && supportsPracticeOpeningPawn(algo);
 		this.gameEndReason = null;
 		this.stopTimer();
 
@@ -336,7 +346,7 @@ export class PlayWithBotStore {
 		}
 
 		this.viewedIndex = null;
-		const startFen = this.parsedDfen.fen || this.initialFen;
+		const startFen = this.openingPawn ? this.initialFen : this.parsedDfen.fen || this.initialFen;
 		this.liveBoardFen = startFen;
 		const activeColorToken = startFen.split(/\s+/)[1];
 		this.liveActiveColor = activeColorToken === 'b' ? 'b' : 'w';
@@ -510,9 +520,36 @@ export class PlayWithBotStore {
 		return rolled;
 	}
 
+	private rollForActiveSide(): DieState[] | undefined {
+		const color = this.liveActiveColor;
+		if (!this.openingPawn) {
+			return this.parsedDfen.dice && this.history.maxMoveIndex === 0
+				? this.getInitialDice(color)
+				: this.dice.generateRandomDice(color);
+		}
+
+		// A configured practice game starts with White. A forced pass is recorded as a turn too.
+		const firstTurn = this.turnHistory.length < 2;
+		const count = DiceChess.requiredRandomDice(firstTurn, OPENING_PAWN_OPTIONS);
+		const randomFaces = this.dice.generateRandomDice(color, count).map(getDieValue);
+		const roll: PreparedRoll | undefined = DiceChess.prepareRoll(
+			randomFaces,
+			firstTurn,
+			OPENING_PAWN_OPTIONS,
+		);
+		if (roll?.kind !== 'pool') {
+			logger.error('Engine rejected the configured practice roll');
+			toastStore.error(m.game_toast_turn_transition_failed());
+			this.endSession();
+			return undefined;
+		}
+		return roll.dice.map((die) => dieStateFromValue(die, color));
+	}
+
 	endSession() {
 		this.stopTimer();
 		this.gameStatus = 'idle';
+		this.openingPawn = false;
 		this.dice.currentDice = [];
 		this.liveBoardFen = this.initialFen;
 		this.viewedIndex = null;
@@ -672,12 +709,8 @@ export class PlayWithBotStore {
 		this.isAnimatingRoll = true;
 		playCue('dice_roll');
 
-		let rolled: DieState[];
-		if (this.parsedDfen.dice && this.history.maxMoveIndex === 0) {
-			rolled = this.getInitialDice(this.liveActiveColor);
-		} else {
-			rolled = this.dice.generateRandomDice(this.liveActiveColor);
-		}
+		const rolled = this.rollForActiveSide();
+		if (!rolled) return;
 
 		const gameId = this.startTime;
 		this.dice.currentDice = rolled;
@@ -1046,12 +1079,8 @@ export class PlayWithBotStore {
 		playCue('dice_roll');
 		this.isAnimatingRoll = true;
 
-		let rolled: DieState[];
-		if (this.parsedDfen.dice && this.history.maxMoveIndex === 0) {
-			rolled = this.getInitialDice(this.liveActiveColor);
-		} else {
-			rolled = this.dice.generateRandomDice(this.liveActiveColor);
-		}
+		const rolled = this.rollForActiveSide();
+		if (!rolled) return false;
 
 		this.dice.currentDice = rolled;
 		await new Promise((resolve) => setTimeout(resolve, ROLL_ANIMATION_MS));
@@ -1700,6 +1729,16 @@ export class PlayWithBotStore {
 				base_bet: this.baseBet,
 				mode: this.mode,
 				events: $state.snapshot(this.events),
+				...(this.openingPawn && {
+					game_rules: {
+						preset_id: 'opening-pawn',
+						profile: 'dicechesscom',
+						layout: 'classical',
+						roll_policy: OPENING_PAWN_OPTIONS.rollPolicy,
+						revision: 1,
+						initial_dfen: this.initialFen,
+					},
+				}),
 			};
 			chromeStore.pendingGameSaves++;
 			try {
