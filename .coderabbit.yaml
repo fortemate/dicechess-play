@@ -20,7 +20,7 @@ reviews:
     enabled: true
     drafts: false
     base_branches:
-      - main
+      - '^main$'
     ignore_usernames:
       - 'dependabot[bot]'
 
