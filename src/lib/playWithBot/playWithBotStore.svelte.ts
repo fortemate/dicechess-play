@@ -339,8 +339,11 @@ export class PlayWithBotStore {
 		// blocking canUserRoll/canUserDouble in the next game.
 		this.isAnimatingRoll = false;
 
-		const playerIsWhite = colorPref === 'random' ? Math.random() < 0.5 : colorPref === 'white';
-		this.playerColor = playerIsWhite ? 'w' : 'b';
+		if (colorPref === 'random') {
+			this.playerColor = Math.random() < 0.5 ? 'w' : 'b';
+		} else {
+			this.playerColor = colorPref === 'white' ? 'w' : 'b';
+		}
 
 		this.viewedIndex = null;
 		const startFen = this.openingPawn ? this.initialFen : this.parsedDfen.fen || this.initialFen;
@@ -379,14 +382,7 @@ export class PlayWithBotStore {
 			authStore.adjustBalance(-this.bet);
 		}
 
-		if (this.timeLimit !== null) {
-			this.whiteTimeLeft = this.timeLimit * 60 * 1000;
-			this.blackTimeLeft = this.timeLimit * 60 * 1000;
-			this.startTimer();
-		} else {
-			this.whiteTimeLeft = 0;
-			this.blackTimeLeft = 0;
-		}
+		this.initializeClocks();
 
 		if (this.liveActiveColor === this.botColor) {
 			this.gameStatus = 'bot_thinking';
@@ -397,6 +393,13 @@ export class PlayWithBotStore {
 			this.gameStatus = 'rolling';
 			this.tryAutoRoll();
 		}
+	}
+
+	private initializeClocks() {
+		const initialTimeMs = (this.timeLimit ?? 0) * 60 * 1000;
+		this.whiteTimeLeft = initialTimeMs;
+		this.blackTimeLeft = initialTimeMs;
+		if (this.timeLimit !== null) this.startTimer();
 	}
 
 	private tryAutoRoll() {
