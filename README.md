@@ -109,6 +109,7 @@ messages/                      hand-edited i18n catalogs, one JSON per surface (
                                today) — see CONTRIBUTING.md "Internationalisation (i18n)"
 project.inlang/                inlang project: locale list + the namespace pathPattern
 laboratory/                    standalone lab HTML entry; its Vite build is separate from SvelteKit
+static/reddit/                 standalone Terms of Use and Privacy Policy for Dice Chess Daily on Reddit
 src/
 ├── laboratory/                lab-only Svelte app and components
 ├── routes/                    SPA pages (ssr/prerender disabled in +layout.ts)

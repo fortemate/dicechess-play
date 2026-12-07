@@ -1,0 +1,49 @@
+:root {
+	color-scheme: light dark;
+	font-family: system-ui, sans-serif;
+}
+
+body {
+	background: Canvas;
+	color: CanvasText;
+	line-height: 1.65;
+	margin: 0;
+}
+
+main {
+	box-sizing: border-box;
+	margin-inline: auto;
+	max-width: 46rem;
+	padding: clamp(1.25rem, 5vw, 3.5rem);
+	overflow-wrap: anywhere;
+}
+
+header p {
+	font-weight: 600;
+	margin: 0;
+}
+
+h1 {
+	font-size: clamp(2rem, 5vw, 2.75rem);
+	line-height: 1.2;
+	margin: 0.25em 0 0.75em;
+}
+
+h2 {
+	font-size: 1.25rem;
+	line-height: 1.4;
+	margin: 1.65em 0 0.5em;
+}
+
+p,
+ul {
+	margin: 0 0 1em;
+}
+
+ul {
+	padding-inline-start: 1.25em;
+}
+
+li + li {
+	margin-block-start: 0.5em;
+}
