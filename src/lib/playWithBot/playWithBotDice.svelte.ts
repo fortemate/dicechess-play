@@ -42,15 +42,14 @@ export class PlayWithBotDice {
 	}
 
 	/**
-	 * Generates a randomized 3-dice pool mapped to standard chess pieces.
+	 * Draws independent random dice mapped to standard chess pieces.
 	 * Piece values are generated uppercase for White and lowercase for Black.
 	 * @param activeColor The color active on the turn ('w' or 'b').
-	 * @returns An array of 3 DieState objects.
 	 */
-	generateRandomDice(activeColor: 'w' | 'b'): DieState[] {
+	generateRandomDice(activeColor: 'w' | 'b', count = 3): DieState[] {
 		const indexToPiece = ['p', 'n', 'b', 'r', 'q', 'k'];
 		const rolled: DieState[] = [];
-		for (let i = 0; i < 3; i++) {
+		for (let i = 0; i < count; i++) {
 			let val = indexToPiece[Math.floor(Math.random() * 6)];
 			if (activeColor === 'w') {
 				val = val.toUpperCase();

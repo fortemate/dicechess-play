@@ -41,6 +41,7 @@ function storeState(overrides: Record<string, unknown> = {}) {
 		gameStatus: 'rolling',
 		gameEndReason: null,
 		playerColor: 'w',
+		openingPawn: false,
 		activeColor: 'w',
 		currentDice: [],
 		historyBlocks: [],
@@ -200,7 +201,17 @@ describe('/practice with a game started on Play', () => {
 	it('offers the rematch against that bot', async () => {
 		const { store } = renderPage({ botAlgorithm: 'random', gameStatus: 'victory' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
-		expect(store.startNewGame).toHaveBeenCalledWith(expect.anything(), 'random');
+		expect(store.startNewGame).toHaveBeenCalledWith(expect.anything(), 'random', false);
+	});
+
+	it('keeps the opening pawn rule for a rematch', async () => {
+		const { store } = renderPage({
+			botAlgorithm: 'random',
+			gameStatus: 'victory',
+			openingPawn: true,
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+		expect(store.startNewGame).toHaveBeenCalledWith(expect.anything(), 'random', true);
 	});
 });
 

@@ -13,13 +13,15 @@ export interface BotCatalogEntry {
 	level: number;
 	/** Withdrawn from the new-game picker; stays in the catalog so history labels resolve. */
 	retired?: boolean;
+	/** Supports the guaranteed opening pawn in a browser practice game. */
+	practiceOpeningPawn?: boolean;
 }
 
 export const BOTS: readonly BotCatalogEntry[] = [
-	{ id: 'random', label: 'Random', level: 1 },
-	{ id: 'checkmate-aware', label: 'Checkmate-aware', level: 2 },
-	{ id: 'greedy', label: 'Greedy', level: 3 },
-	{ id: 'aggressive', label: 'Aggressive', level: 5 },
+	{ id: 'random', label: 'Random', level: 1, practiceOpeningPawn: true },
+	{ id: 'checkmate-aware', label: 'Checkmate-aware', level: 2, practiceOpeningPawn: true },
+	{ id: 'greedy', label: 'Greedy', level: 3, practiceOpeningPawn: true },
+	{ id: 'aggressive', label: 'Aggressive', level: 5, practiceOpeningPawn: true },
 	{ id: 'aggressive-book', label: 'Aggressive + Book', level: 5 },
 	// Retired: the only bot that thinks for seconds while the rest reply instantly,
 	// and its play barely edges out Aggressive — not worth the wait it causes.
@@ -30,6 +32,11 @@ export const BOTS: readonly BotCatalogEntry[] = [
 export const PLAYABLE_BOTS: readonly BotCatalogEntry[] = BOTS.filter((b) => !b.retired);
 
 const BOT_BY_ID = new Map(BOTS.map((b) => [b.id, b]));
+
+/** Whether this practice algorithm can play with the guaranteed opening pawn rule. */
+export function supportsPracticeOpeningPawn(algorithm: string): boolean {
+	return BOT_BY_ID.get(algorithm)?.practiceOpeningPawn === true;
+}
 
 /** Strips an optional `bot:` prefix from an external bot id. */
 export function botAlgorithm(botId: string): string {

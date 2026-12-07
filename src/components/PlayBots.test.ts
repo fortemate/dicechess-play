@@ -271,6 +271,7 @@ describe('PlayBots', () => {
 			await fireEvent.click(view.getByRole('radio', { name: /Aggressive \+ Book/ }));
 			const setup = within(view.getByRole('region', { name: 'Aggressive + Book' }));
 			expect(setup.getByText('Level 5 · in your browser')).toBeTruthy();
+			expect(setup.queryByRole('checkbox', { name: 'Guaranteed opening pawn' })).toBeNull();
 			await fireEvent.click(setup.getByRole('radio', { name: '5 + 3' }));
 			await fireEvent.click(setup.getByRole('radio', { name: 'Black' }));
 			await fireEvent.click(setup.getByRole('button', { name: 'Start game' }));
@@ -278,10 +279,59 @@ describe('PlayBots', () => {
 			expect(api.startPracticeGame).toHaveBeenCalledOnce();
 			const setupArg = api.startPracticeGame.mock.calls[0][0];
 			expect(setupArg).toMatchObject({ algorithm: 'aggressive-book', color: 'black' });
+			expect(setupArg).not.toHaveProperty('openingPawn');
 			expect(api.goto).toHaveBeenCalledWith('/practice');
 			expect(fetchSpy).not.toHaveBeenCalled();
 			expect(api.wakeBot).not.toHaveBeenCalled();
 			expect(api.playBot).not.toHaveBeenCalled();
+		});
+
+		it.each(['Random', 'Checkmate-aware', 'Greedy', 'Aggressive'])(
+			'offers the opening pawn unchecked for %s',
+			(name) => {
+				const { getByRole } = mount({ preselect: name.toLowerCase() });
+				const setup = within(getByRole('region', { name }));
+				const checkbox = setup.getByRole('checkbox', {
+					name: 'Guaranteed opening pawn',
+					description: "Each player's first roll includes a pawn.",
+				}) as HTMLInputElement;
+				expect(checkbox.checked).toBe(false);
+			},
+		);
+
+		it('starts with the explicitly chosen opening rule and includes it in the phone summary', async () => {
+			const view = mount();
+			const panel = view.getByRole('region', { name: 'Greedy' });
+			const setup = within(panel);
+			await fireEvent.click(setup.getByRole('button', { name: 'Change' }));
+			await fireEvent.click(setup.getByRole('checkbox', { name: 'Guaranteed opening pawn' }));
+			await fireEvent.click(setup.getByRole('button', { name: 'Done' }));
+			expect(panel.textContent?.replace(/\s+/g, ' ')).toContain(
+				'Greedy · Unlimited · Random color · Guaranteed opening pawn',
+			);
+			await fireEvent.click(setup.getByRole('button', { name: 'Start game' }));
+			expect(api.startPracticeGame).toHaveBeenCalledExactlyOnceWith({
+				algorithm: 'greedy',
+				color: 'random',
+				timeIndex: 0,
+				openingPawn: true,
+			});
+		});
+
+		it('clears the opt-in when changing opponents', async () => {
+			const view = mount();
+			const lookup = { name: 'Guaranteed opening pawn' };
+			await fireEvent.click(view.getByRole('checkbox', lookup));
+			await fireEvent.click(view.getByRole('radio', { name: /Aggressive \+ Book/ }));
+			expect(view.queryByRole('checkbox', lookup)).toBeNull();
+			await fireEvent.click(view.getByRole('radio', { name: /^Checkmate-aware/ }));
+			expect((view.getByRole('checkbox', lookup) as HTMLInputElement).checked).toBe(false);
+			await fireEvent.click(view.getByRole('button', { name: 'Start game' }));
+			expect(api.startPracticeGame).toHaveBeenCalledExactlyOnceWith({
+				algorithm: 'checkmate-aware',
+				color: 'random',
+				timeIndex: 0,
+			});
 		});
 
 		it('fetches the code of the practice page ahead, while there is a connection', () => {
@@ -311,6 +361,7 @@ describe('PlayBots', () => {
 			vi.stubGlobal('location', { href: 'about:blank', origin: 'https://play.example' });
 			const view = mount();
 			const setup = await chooseWillow(view);
+			expect(setup.queryByRole('checkbox', { name: 'Guaranteed opening pawn' })).toBeNull();
 			await fireEvent.click(setup.getByRole('button', { name: 'Start game' }));
 
 			await waitFor(() => expect(api.playBot).toHaveBeenCalledOnce());
@@ -428,6 +479,7 @@ describe('PlayBots', () => {
 			vi.stubGlobal('location', { href: 'about:blank', origin: 'https://play.example' });
 			const view = mount();
 			const setup = await chooseOracle(view);
+			expect(setup.queryByRole('checkbox', { name: 'Guaranteed opening pawn' })).toBeNull();
 			// The table decides: one time control, no colour, no rated choice.
 			expect(setup.getByRole('radio', { name: '5 + 3' })).toBeTruthy();
 			expect(setup.queryByRole('radio', { name: 'White' })).toBeNull();

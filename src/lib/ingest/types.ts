@@ -7,7 +7,9 @@
 // under the backend's pinned engine version or it is rejected with 422. This mirror
 // carries EVERY contract field, including optional ones this repo's mapper never
 // populates (per-turn thinking time, per-turn fen_after) — a stale partial copy is
-// exactly how pl#113's drift happened. See the wiki:
+// exactly how pl#113's drift happened. Configured games report the rules selected
+// at creation and their unrolled start in both `game_rules.initial_dfen` and
+// `initial_fen`. Legacy records omit `game_rules`. See the wiki:
 // "Data Acquisition / 07 Контракт ingest и валидация движком" and
 // "08 Идентичность, источники и дедупликация".
 
@@ -45,6 +47,16 @@ export interface GameEventInputWire {
 	payload?: Record<string, unknown> | null;
 }
 
+export interface GameRulesInputWire {
+	preset_id: string;
+	profile: string;
+	layout: string;
+	roll_policy: string;
+	revision: number;
+	initial_dfen: string;
+	scharnagl_number?: number | null;
+}
+
 export interface GameIngestWire {
 	id: string; // UUID — deterministic UUIDv5 for playsite (idempotent re-sends)
 	source: string; // 'playsite'
@@ -64,4 +76,5 @@ export interface GameIngestWire {
 	initial_fen: string;
 	turns: TurnInputWire[];
 	events: GameEventInputWire[];
+	game_rules?: GameRulesInputWire | null;
 }

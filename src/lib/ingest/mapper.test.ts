@@ -1,11 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { toGameIngest } from './mapper';
 import type { LocalGameRecord } from '#lib/localGamesDB.js';
+import type { GameRulesInputWire } from './types';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
+const STANDARD_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1';
 const NO_BLACK_KING = 'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
 const GUEST = 'guest:0190a000-1111-7222-8333-444455556666';
+const OPENING_PAWN: GameRulesInputWire = {
+	preset_id: 'opening-pawn',
+	profile: 'dicechesscom',
+	layout: 'classical',
+	roll_policy: 'opening-pawn',
+	revision: 1,
+	initial_dfen: STANDARD_START,
+};
 
 function record(overrides: Partial<LocalGameRecord> = {}): LocalGameRecord {
 	return {
@@ -64,6 +74,54 @@ describe('toGameIngest basics', () => {
 		expect(wire.source).toBe('playsite');
 		expect(wire.id).toMatch(/^[0-9a-f-]{36}$/i);
 		expect(toGameIngest(record(), GUEST).id).toBe(wire.id);
+	});
+
+	it('reports the recorded opening-pawn rules and starting snapshot', () => {
+		const configured = record({ game_rules: OPENING_PAWN });
+		for (const game of [configured, { ...configured, moves_history: [] }]) {
+			const payload = toGameIngest(game, GUEST);
+			expect(payload.game_rules).toEqual(OPENING_PAWN);
+			expect(payload.initial_fen).toBe(STANDARD_START);
+			expect(payload.turns).toHaveLength(game.moves_history.length);
+		}
+	});
+
+	it('keeps completed passes and omits the roll interrupted before a move in configured replay', () => {
+		const blackToMove = STANDARD_START.replace(' w ', ' b ');
+		const completedPass = {
+			turn_number: 3,
+			active_color: 'WHITE',
+			start_dfen: `${STANDARD_START} RRR`,
+			moves: [],
+			end_dfen: blackToMove,
+		} satisfies LocalGameRecord['moves_history'][number];
+		const interruptedRoll = {
+			turn_number: 4,
+			active_color: 'BLACK',
+			start_dfen: `${blackToMove} pnn`,
+			moves: [],
+			end_dfen: blackToMove,
+		} satisfies LocalGameRecord['moves_history'][number];
+		const game = record({
+			game_rules: OPENING_PAWN,
+			end_reason: 'resign',
+			moves_history: [completedPass, interruptedRoll],
+		});
+
+		expect(toGameIngest(game, GUEST).turns).toEqual([
+			{ turn_number: 3, active_color: 'w', dice: [4, 4, 4], moves: [] },
+		]);
+		expect(game.moves_history).toHaveLength(2);
+		expect(toGameIngest({ ...game, game_rules: undefined }, GUEST).turns).toHaveLength(2);
+	});
+
+	it('omits rules and uses the legacy starting-position fallback for old records', () => {
+		const withTurns = toGameIngest(record(), GUEST);
+		const noTurns = toGameIngest(record({ moves_history: [] }), GUEST);
+		expect(withTurns).not.toHaveProperty('game_rules');
+		expect(noTurns).not.toHaveProperty('game_rules');
+		expect(withTurns.initial_fen).toBe(START);
+		expect(noTurns.initial_fen).toBe(STANDARD_START);
 	});
 
 	it('slots the guest by colour and keeps stakes null', () => {

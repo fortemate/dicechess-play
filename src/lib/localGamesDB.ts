@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { GameEventInputWire } from '#lib/ingest/types.js';
+import type { GameEventInputWire, GameRulesInputWire } from '#lib/ingest/types.js';
 
 export type SyncStatus = 'pending' | 'synced' | 'quarantined';
 export type PlayerColor = 'WHITE' | 'BLACK';
@@ -30,6 +30,7 @@ export interface LocalGameRecord {
 	base_bet?: number; // stake the game started at, before any doubling
 	mode?: 'classic' | 'x2';
 	events?: GameEventInputWire[]; // non-move events (doubling), already in ingest wire shape
+	game_rules?: GameRulesInputWire; // rules and initial snapshot selected at game creation
 }
 
 interface LocalGamesDBSchema extends DBSchema {

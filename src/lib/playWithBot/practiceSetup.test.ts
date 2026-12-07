@@ -48,7 +48,7 @@ describe('practice setup', () => {
 	it('starts the game that was chosen and remembers the choices', () => {
 		const timeIndex = PRACTICE_TIME_PRESETS.findIndex((p) => p.limit === 10 && p.bonus === 5);
 		startPracticeGame({ algorithm: 'aggressive-book', color: 'black', timeIndex });
-		expect(startNewGame).toHaveBeenCalledWith('black', 'aggressive-book');
+		expect(startNewGame).toHaveBeenCalledWith('black', 'aggressive-book', undefined);
 		expect(preferencesStore.timeLimit).toBe(10);
 		expect(preferencesStore.timeBonus).toBe(5);
 		expect(preferencesStore.playerColorPreference).toBe('black');
@@ -65,5 +65,10 @@ describe('practice setup', () => {
 		const timeIndex = PRACTICE_TIME_PRESETS.findIndex((p) => p.limit === 3);
 		startPracticeGame({ algorithm: 'greedy', color: 'white', timeIndex });
 		expect(startNewGame).toHaveBeenCalledOnce();
+	});
+
+	it('passes an explicitly requested opening pawn to the store', () => {
+		startPracticeGame({ algorithm: 'greedy', color: 'white', timeIndex: 0, openingPawn: true });
+		expect(startNewGame).toHaveBeenCalledExactlyOnceWith('white', 'greedy', true);
 	});
 });

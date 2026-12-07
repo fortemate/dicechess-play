@@ -95,6 +95,7 @@ export interface PracticeSetup {
 	color: PracticeColor;
 	/** An index into `PRACTICE_TIME_PRESETS`. */
 	timeIndex: number;
+	openingPawn?: boolean;
 }
 
 /** Start the game. Needs no network: the engine and the bot run in the browser. */
@@ -106,5 +107,5 @@ export function startPracticeGame(setup: PracticeSetup): void {
 	// Rolling is not a decision in dice chess: the play site always rolls for the player, so the
 	// turn card never needs a Roll button.
 	preferencesStore.setAutoRollDice(true);
-	playWithBotStore.startNewGame(setup.color, setup.algorithm);
+	playWithBotStore.startNewGame(setup.color, setup.algorithm, setup.openingPawn);
 }
