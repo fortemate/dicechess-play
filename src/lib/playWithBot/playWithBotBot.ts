@@ -1,7 +1,11 @@
 // src/lib/playWithBot/playWithBotBot.ts
 
 import { buildDfen } from '../../utils/fenUtils';
-import { DiceChess as defaultEngine } from '@fortemate/dicechess-engine';
+import {
+	DiceChess as defaultEngine,
+	type BestMoveOptions,
+	type RulesOptions,
+} from '@fortemate/dicechess-engine';
 import { logger } from '../utils/logger';
 import { getPracticeBotRegistry } from './practiceBotRegistry';
 
@@ -44,11 +48,13 @@ export interface BotMove {
 
 type ClockOptions = { remainingMs: number; incrementMs: number };
 
-type WorkerRequest = {
+export type PracticeSearchOptions = BestMoveOptions & { rules?: RulesOptions };
+
+export type WorkerRequest = {
 	type: 'getBestMove';
 	payload: {
 		dfen: string;
-		options: { algorithm: string; clock?: ClockOptions; timeBudgetMs?: number };
+		options: PracticeSearchOptions;
 	};
 };
 
@@ -116,20 +122,25 @@ export class PlayWithBotBot {
 		diceValues: number[],
 		algorithm: string,
 		clock?: ClockOptions,
+		rules?: RulesOptions,
 	): Promise<BotMove[]> {
-		const dfen = buildDfen(fen, diceValues);
+		const dfen = buildDfen(fen, diceValues, fen.split(' ')[1] === 'b' ? 'b' : 'w');
+		const options = {
+			algorithm,
+			...(clock ? { clock } : { timeBudgetMs: BOT_TIME_BUDGET_MS }),
+			...(rules && { rules }),
+		};
 
 		if (this.worker) {
-			return this.selectBestMoveWithWorker(dfen, algorithm, clock);
+			return this.selectBestMoveWithWorker(dfen, options);
 		}
 
-		return this.selectBestMoveFallback(dfen, algorithm, clock);
+		return this.selectBestMoveFallback(dfen, options);
 	}
 
 	private async selectBestMoveWithWorker(
 		dfen: string,
-		algorithm: string,
-		clock?: ClockOptions,
+		options: PracticeSearchOptions,
 	): Promise<BotMove[]> {
 		return new Promise((resolve) => {
 			if (!this.worker) {
@@ -137,9 +148,6 @@ export class PlayWithBotBot {
 				return;
 			}
 
-			const options = clock
-				? { algorithm, clock }
-				: { algorithm, timeBudgetMs: BOT_TIME_BUDGET_MS };
 			const request: WorkerRequest = {
 				type: 'getBestMove',
 				payload: { dfen, options },
@@ -163,19 +171,12 @@ export class PlayWithBotBot {
 		});
 	}
 
-	private selectBestMoveFallback(
-		dfen: string,
-		algorithm: string,
-		clock?: ClockOptions,
-	): Promise<BotMove[]> {
+	private selectBestMoveFallback(dfen: string, options: PracticeSearchOptions): Promise<BotMove[]> {
 		try {
-			const options = clock
-				? { algorithm, clock }
-				: { algorithm, timeBudgetMs: BOT_TIME_BUDGET_MS };
 			const result = DiceChess.getBestMove(dfen, options, getPracticeBotRegistry(DiceChess));
 			return Promise.resolve(result?.moves || []);
 		} catch (e) {
-			logger.error(`Error getting bot moves with algorithm: ${algorithm}`, e as Error);
+			logger.error(`Error getting bot moves with algorithm: ${options.algorithm}`, e as Error);
 			return Promise.resolve([]);
 		}
 	}

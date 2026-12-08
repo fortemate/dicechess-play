@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
 	goto: vi.fn(),
 	preloadCode: vi.fn(),
 	startPracticeGame: vi.fn(),
+	supportsPracticeChess960: vi.fn<(algorithm: string) => boolean>(),
 	rememberBotGame: vi.fn(),
 }));
 
@@ -52,6 +53,9 @@ vi.mock('#lib/playWithBot/practiceSetup.js', async (importOriginal) => ({
 	startPracticeGame: api.startPracticeGame,
 }));
 vi.mock('#lib/playWithBot/index.js', () => ({ playWithBotStore: { startNewGame: vi.fn() } }));
+vi.mock('#lib/playWithBot/playWithBotStore.svelte.js', () => ({
+	supportsPracticeChess960: api.supportsPracticeChess960,
+}));
 vi.mock('#lib/ingest/guestIdentity.js', () => ({ getGuestUuid: () => 'guest-uuid' }));
 
 const auth = vi.hoisted(() => ({
@@ -107,6 +111,7 @@ describe('PlayBots', () => {
 		api.fetchCatalog.mockResolvedValue({ bots: CATALOG });
 		api.listSeeks.mockResolvedValue([]);
 		api.preloadCode.mockResolvedValue(undefined);
+		api.supportsPracticeChess960.mockReturnValue(false);
 		auth.authStore.status = 'signed-out';
 		// The preferences store is a real singleton: reset what a start may have written.
 		preferencesStore.setTimeLimit(null);
@@ -318,6 +323,62 @@ describe('PlayBots', () => {
 			});
 		});
 
+		it('keeps classic setup when the bundled bot capability is unavailable', async () => {
+			const view = mount();
+			expect(view.queryByRole('checkbox', { name: 'Chess960' })).toBeNull();
+			await fireEvent.click(view.getByRole('button', { name: 'Start game' }));
+			expect(api.startPracticeGame).toHaveBeenCalledExactlyOnceWith({
+				algorithm: 'greedy',
+				color: 'random',
+				timeIndex: 0,
+			});
+		});
+
+		it('offers Chess960 as an independent opt-in and reports both rules in the phone summary', async () => {
+			api.supportsPracticeChess960.mockImplementation((algorithm) => algorithm === 'greedy');
+			const view = mount();
+			const panel = view.getByRole('region', { name: 'Greedy' });
+			const setup = within(panel);
+			await fireEvent.click(setup.getByRole('button', { name: 'Change' }));
+			const chess960 = setup.getByRole('checkbox', {
+				name: 'Chess960',
+				description: 'Start from a random Chess960 position.',
+			}) as HTMLInputElement;
+			const pawn = setup.getByRole('checkbox', {
+				name: 'Guaranteed opening pawn',
+			}) as HTMLInputElement;
+			expect(chess960.checked).toBe(false);
+			await fireEvent.click(chess960);
+			expect(pawn.checked).toBe(false);
+			await fireEvent.click(pawn);
+			expect(chess960.checked).toBe(true);
+			await fireEvent.click(setup.getByRole('button', { name: 'Done' }));
+			expect(panel.textContent?.replace(/\s+/g, ' ')).toContain(
+				'Greedy · Unlimited · Random color · Chess960 · Guaranteed opening pawn',
+			);
+			await fireEvent.click(setup.getByRole('button', { name: 'Start game' }));
+			expect(api.startPracticeGame).toHaveBeenCalledExactlyOnceWith({
+				algorithm: 'greedy',
+				color: 'random',
+				timeIndex: 0,
+				layout: 'chess960',
+				openingPawn: true,
+			});
+		});
+
+		it('clears Chess960 on opponent changes and hides it for an unsupported bot', async () => {
+			api.supportsPracticeChess960.mockImplementation(
+				(algorithm) => algorithm === 'greedy' || algorithm === 'checkmate-aware',
+			);
+			const view = mount();
+			const lookup = { name: 'Chess960' };
+			await fireEvent.click(view.getByRole('checkbox', lookup));
+			await fireEvent.click(view.getByRole('radio', { name: /Aggressive \+ Book/ }));
+			expect(view.queryByRole('checkbox', lookup)).toBeNull();
+			await fireEvent.click(view.getByRole('radio', { name: /^Checkmate-aware/ }));
+			expect((view.getByRole('checkbox', lookup) as HTMLInputElement).checked).toBe(false);
+		});
+
 		it('clears the opt-in when changing opponents', async () => {
 			const view = mount();
 			const lookup = { name: 'Guaranteed opening pawn' };
@@ -362,6 +423,7 @@ describe('PlayBots', () => {
 			const view = mount();
 			const setup = await chooseWillow(view);
 			expect(setup.queryByRole('checkbox', { name: 'Guaranteed opening pawn' })).toBeNull();
+			expect(setup.queryByRole('checkbox', { name: 'Chess960' })).toBeNull();
 			await fireEvent.click(setup.getByRole('button', { name: 'Start game' }));
 
 			await waitFor(() => expect(api.playBot).toHaveBeenCalledOnce());

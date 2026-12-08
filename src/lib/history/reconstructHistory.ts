@@ -1,21 +1,12 @@
 import type { BotMoveHistoryState } from '../playWithBot/playWithBotHistory.svelte';
 import type { DiceChessTurnHistory } from '../localGamesDB';
+import type { GameRulesInputWire } from '../ingest/types';
+import { splitDfen, stripDfen } from '../live/dfenUtils';
+import { consumeMoveDice } from '../live/turnReplay';
 
 export interface ReconstructedHistory {
 	historyMap: Record<string, BotMoveHistoryState>;
 	maxMoveIndex: number;
-}
-
-/** A dfen is a 6-field FEN with an optional 7th dice field; keep the FEN part. */
-function boardFenFromDfen(dfen: string): string {
-	return dfen.trim().split(/\s+/).slice(0, 6).join(' ');
-}
-
-/** Parses the dice pool (7th dfen field) into the history-state dice shape. */
-function diceFromDfen(dfen: string): BotMoveHistoryState['dices'] {
-	const fields = dfen.trim().split(/\s+/);
-	const diceField = fields.length > 6 ? fields[6] : '';
-	return [...diceField].map((value) => ({ value, allowed: true, used: false }));
 }
 
 function parseUci(uci: string): { from: string; to: string; promotion: string } {
@@ -37,11 +28,15 @@ function parseUci(uci: string): { from: string; to: string; promotion: string } 
  * is the initial position carrying the first turn's dice, then one state per
  * micro-move, with a dice-roll state introducing every later turn.
  */
-export function reconstructHistoryMap(turns: DiceChessTurnHistory[]): ReconstructedHistory {
+export function reconstructHistoryMap(
+	turns: DiceChessTurnHistory[],
+	gameRules?: GameRulesInputWire,
+): ReconstructedHistory {
 	const historyMap: Record<string, BotMoveHistoryState> = {};
 	let index = 0;
+	const chess960 = gameRules?.layout === 'chess960';
 
-	const initialFen = turns.length > 0 ? boardFenFromDfen(turns[0].start_dfen) : '';
+	const initialFen = stripDfen(gameRules?.initial_dfen ?? turns[0]?.start_dfen ?? '');
 	historyMap['0'] = {
 		fen: initialFen,
 		active_color: 'w',
@@ -51,7 +46,8 @@ export function reconstructHistoryMap(turns: DiceChessTurnHistory[]): Reconstruc
 
 	turns.forEach((turn, turnIndex) => {
 		const color: 'w' | 'b' = turn.active_color === 'WHITE' ? 'w' : 'b';
-		const dices = diceFromDfen(turn.start_dfen);
+		const { fen6, dice } = splitDfen(turn.start_dfen);
+		const dices = dice.map((value) => ({ value, allowed: true, used: false }));
 
 		if (turnIndex === 0) {
 			// The first roll lands on the initial state (index 0), as in live play.
@@ -60,20 +56,29 @@ export function reconstructHistoryMap(turns: DiceChessTurnHistory[]): Reconstruc
 		} else {
 			index += 1;
 			historyMap[String(index)] = {
-				fen: boardFenFromDfen(turn.start_dfen),
+				fen: fen6,
 				active_color: color,
 				dices,
 				gameMoveHistoryMove: null,
 			};
 		}
 
+		let fen = fen6;
+		let remainingDice = dices;
 		for (const move of turn.moves) {
+			const played = parseUci(move.uci);
+			remainingDice = chess960 ? remainingDice.map((d) => ({ ...d })) : [];
+			const castle =
+				chess960 && played.from
+					? consumeMoveDice(fen, remainingDice, played.from, played.to, 'chess960')
+					: undefined;
+			fen = stripDfen(move.fen_after ?? turn.end_dfen);
 			index += 1;
 			historyMap[String(index)] = {
-				fen: move.fen_after ?? boardFenFromDfen(turn.end_dfen),
+				fen,
 				active_color: color,
-				dices: [],
-				gameMoveHistoryMove: parseUci(move.uci),
+				dices: remainingDice,
+				gameMoveHistoryMove: { ...played, ...(castle ? { castle } : {}) },
 			};
 		}
 	});

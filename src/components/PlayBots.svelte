@@ -54,6 +54,7 @@
 		type OnlineBot,
 		type TableBot,
 	} from '#lib/play/botList.js';
+	import { supportsPracticeChess960 } from '#lib/playWithBot/playWithBotStore.svelte.js';
 	import {
 		PRACTICE_COLOR_VALUES,
 		PRACTICE_TIME_PRESETS,
@@ -209,7 +210,10 @@
 	// of the game are never an unseen default.
 	function select(entry: BotEntry | undefined) {
 		if (!entry) return;
-		if (selectedKey !== entry.key) practiceOpeningPawn = false;
+		if (selectedKey !== entry.key) {
+			practiceOpeningPawn = false;
+			practiceChess960 = false;
+		}
 		selectedKey = entry.key;
 		tableTerms = entry.kind === 'table' ? (entry.tables[0]?.terms ?? null) : null;
 	}
@@ -231,9 +235,13 @@
 	let practiceTime = $state(storedPracticeTimeIndex());
 	let practiceColor = $state<PracticeColor>(preferencesStore.playerColorPreference);
 	let practiceOpeningPawn = $state(false);
+	let practiceChess960 = $state(false);
 	const practiceGroups = $derived(practiceTimeGroups());
 	const canChooseOpeningPawn = $derived(
 		selected.kind === 'starter' && supportsPracticeOpeningPawn(selected.id),
+	);
+	const canChooseChess960 = $derived(
+		selected.kind === 'starter' && supportsPracticeChess960(selected.id),
 	);
 
 	type ArenaColor = 'random' | 'White' | 'Black';
@@ -321,6 +329,7 @@
 			color: practiceColor,
 			timeIndex: practiceTime,
 			...(canChooseOpeningPawn && practiceOpeningPawn ? { openingPawn: true } : {}),
+			...(canChooseChess960 && practiceChess960 ? { layout: 'chess960' } : {}),
 		});
 		void goto(resolve('/practice'));
 	}
@@ -485,6 +494,7 @@
 		if (selected.kind === 'starter') {
 			const preset = PRACTICE_TIME_PRESETS[practiceTime] ?? PRACTICE_TIME_PRESETS[0];
 			parts.push(practiceTimeLabel(preset), colorWord(practiceColor));
+			if (canChooseChess960 && practiceChess960) parts.push(m.play_friend_variant_chess960());
 			if (canChooseOpeningPawn && practiceOpeningPawn) {
 				parts.push(m.play_friend_variant_opening_pawn());
 			}
@@ -528,6 +538,31 @@
 </script>
 
 <svelte:window onpageshow={onPageShow} />
+
+{#snippet practiceRule(
+	id: string,
+	label: string,
+	description: string,
+	checked: boolean,
+	setChecked: (value: boolean) => void,
+)}
+	<label
+		class="grid min-h-11 cursor-pointer grid-cols-[auto_1fr] content-center items-start gap-x-2 py-1 text-sm text-content has-disabled:cursor-not-allowed"
+	>
+		<input
+			type="checkbox"
+			{checked}
+			onchange={(event) => setChecked(event.currentTarget.checked)}
+			aria-labelledby={`${id}-label`}
+			aria-describedby={`${id}-description`}
+			class="mt-0.5 size-4 shrink-0 accent-primary focus-visible:focus-ring"
+		/>
+		<span id={`${id}-label`}>{label}</span>
+		<span id={`${id}-description`} class="col-start-2 text-xs text-content-muted">
+			{description}
+		</span>
+	</label>
+{/snippet}
 
 <div
 	class="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_21.25rem] lg:items-start lg:gap-6"
@@ -718,27 +753,27 @@
 					{choicesClass}
 				>
 					{#snippet extraChoices()}
-						{#if canChooseOpeningPawn}
-							<label
-								class="grid min-h-11 cursor-pointer grid-cols-[auto_1fr] content-center items-start gap-x-2 py-1 text-sm text-content has-disabled:cursor-not-allowed"
-							>
-								<input
-									type="checkbox"
-									bind:checked={practiceOpeningPawn}
-									aria-labelledby="play-practice-opening-pawn-label"
-									aria-describedby="play-practice-opening-pawn-description"
-									class="mt-0.5 size-4 shrink-0 accent-primary focus-visible:focus-ring"
-								/>
-								<span id="play-practice-opening-pawn-label">
-									{m.play_friend_variant_opening_pawn()}
-								</span>
-								<span
-									id="play-practice-opening-pawn-description"
-									class="col-start-2 text-xs text-content-muted"
-								>
-									{m.play_friend_variant_opening_pawn_description()}
-								</span>
-							</label>
+						{#if canChooseChess960 || canChooseOpeningPawn}
+							<div class="flex flex-col gap-1">
+								{#if canChooseChess960}
+									{@render practiceRule(
+										'play-practice-chess960',
+										m.play_friend_variant_chess960(),
+										m.play_friend_variant_chess960_description(),
+										practiceChess960,
+										(value) => (practiceChess960 = value),
+									)}
+								{/if}
+								{#if canChooseOpeningPawn}
+									{@render practiceRule(
+										'play-practice-opening-pawn',
+										m.play_friend_variant_opening_pawn(),
+										m.play_friend_variant_opening_pawn_description(),
+										practiceOpeningPawn,
+										(value) => (practiceOpeningPawn = value),
+									)}
+								{/if}
+							</div>
 						{/if}
 					{/snippet}
 				</GameSetupPanel>

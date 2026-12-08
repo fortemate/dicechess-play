@@ -13,6 +13,7 @@
 	import { reconstructHistoryMap } from '#lib/history/reconstructHistory.js';
 	import { botAlgorithm, botLabel } from '#lib/bots.js';
 	import { endReasonLabel } from '#lib/gameOutcome.js';
+	import { gameRulesLabel } from '#lib/live/gameRulesLabel.js';
 	import { challengeQuery } from '#lib/live/watching.js';
 	import { buildTurnBlocks } from '#lib/playWithBot/turnBlocks.js';
 	import { deviceClock, deviceHeadline, turnCount } from '#lib/replay/replayView.js';
@@ -48,7 +49,9 @@
 		};
 	});
 
-	const reconstructed = $derived(record ? reconstructHistoryMap(record.moves_history ?? []) : null);
+	const reconstructed = $derived(
+		record ? reconstructHistoryMap(record.moves_history ?? [], record.game_rules) : null,
+	);
 	const blocks = $derived(
 		buildTurnBlocks(reconstructed?.historyMap ?? {}, reconstructed?.maxMoveIndex ?? 0),
 	);
@@ -72,14 +75,17 @@
 	{@const bot = { name: opponent, bot: true }}
 	{@const reason = endReasonLabel(game.end_reason)}
 	{@const turns = (reconstructed?.maxMoveIndex ?? 0) > 0 ? turnCount(blocks) : 0}
+	{@const meta = m.games_replay_meta_device({ opponent, date: formatDate(game.start_time) })}
+	{@const rulesLabel = gameRulesLabel(game.game_rules)}
 	<ReplayView
 		backHref={resolve('/games')}
 		backLabel={m.games_replay_back()}
 		white={{ ...(playedBlack ? bot : you), sub: m.common_seat_white() }}
 		black={{ ...(playedBlack ? you : bot), sub: m.common_seat_black() }}
-		meta={m.games_replay_meta_device({ opponent, date: formatDate(game.start_time) })}
+		meta={rulesLabel ? `${rulesLabel} · ${meta}` : meta}
 		historyMap={reconstructed?.historyMap ?? {}}
 		maxMoveIndex={reconstructed?.maxMoveIndex ?? 0}
+		showStartingPosition={game.game_rules !== undefined}
 		orientation={playedBlack ? 'black' : 'white'}
 		gameKey={game.id}
 	>

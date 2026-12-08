@@ -1,10 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { reconstructHistoryMap } from './reconstructHistory';
 import type { DiceChessTurnHistory } from '#lib/localGamesDB.js';
+import type { GameRulesInputWire } from '../ingest/types';
+import { lastMoveKeys } from '../lastMove';
+import { buildTurnBlocks } from '../playWithBot/turnBlocks';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1';
 const AFTER_E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w - - 0 2';
+const CHESS960_START = 'bqnnrkrb/pppppppp/8/8/8/8/PPPPPPPP/BQNNRKRB w KQkq - 0 1';
+const CHESS960_RULES: GameRulesInputWire = {
+	preset_id: 'opening-pawn-960',
+	profile: 'dicechesscom',
+	layout: 'chess960',
+	roll_policy: 'opening-pawn',
+	revision: 1,
+	initial_dfen: CHESS960_START,
+	scharnagl_number: 3,
+};
 
 const turns: DiceChessTurnHistory[] = [
 	{
@@ -56,6 +69,50 @@ describe('reconstructHistoryMap', () => {
 		expect(maxMoveIndex).toBe(0);
 		expect(historyMap['0']).toBeDefined();
 		expect(historyMap['0'].dices).toEqual([]);
+	});
+
+	it('uses the saved Chess960 arrangement even if the game ended before the first roll', () => {
+		const { historyMap, maxMoveIndex } = reconstructHistoryMap([], CHESS960_RULES);
+		expect(maxMoveIndex).toBe(0);
+		expect(historyMap[0].fen).toBe(CHESS960_START);
+		expect(historyMap[0].dices).toEqual([]);
+	});
+
+	it('scrubs a Chess960 castle as one micro-move that spends both its king and rook dice', () => {
+		const castled = 'bqnnrkrb/pppppppp/8/8/8/8/PPPPPPPP/BQNNRRKB w kq - 1 1';
+		const afterPawn = 'bqnnrkrb/pppppppp/8/8/4P3/8/PPPP1PPP/BQNNRRKB w kq e3 0 1';
+		const { historyMap, maxMoveIndex } = reconstructHistoryMap(
+			[
+				{
+					turn_number: 1,
+					active_color: 'WHITE',
+					start_dfen: `${CHESS960_START} PRK`,
+					moves: [
+						{ uci: 'f1g1', piece: 'K', is_capture: false, fen_after: `${castled} P` },
+						{ uci: 'e2e4', piece: 'P', is_capture: false, fen_after: afterPawn },
+					],
+					end_dfen: afterPawn,
+				},
+			],
+			CHESS960_RULES,
+		);
+
+		expect(maxMoveIndex).toBe(2);
+		expect(historyMap[0].fen).toBe(CHESS960_START);
+		expect(historyMap[0].dices.map((die) => die.used)).toEqual([false, false, false]);
+		expect(historyMap[1].fen).toBe(castled);
+		expect(historyMap[1].gameMoveHistoryMove).toEqual({
+			from: 'f1',
+			to: 'g1',
+			promotion: '',
+			castle: 'kingSide',
+		});
+		expect(lastMoveKeys(historyMap[1])).toEqual(['f1', 'g1']);
+		expect(historyMap[1].dices.map((die) => die.used)).toEqual([false, true, true]);
+		expect(historyMap[2].dices.map((die) => die.used)).toEqual([true, true, true]);
+		expect(
+			buildTurnBlocks(historyMap, maxMoveIndex)[0].whiteMoves.map((move) => move.text),
+		).toEqual(['O-O', 'e2-e4']);
 	});
 
 	it('parses a promotion suffix from the uci', () => {

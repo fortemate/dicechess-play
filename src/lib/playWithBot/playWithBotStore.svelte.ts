@@ -8,7 +8,7 @@ import {
 	getDieValue,
 } from '../../utils/fenUtils';
 import * as DiceChessEngine from '@fortemate/dicechess-engine';
-import type { PreparedRoll } from '@fortemate/dicechess-engine';
+import type { PreparedRoll, RulesOptions } from '@fortemate/dicechess-engine';
 import type { Key } from '@lichess-org/chessground/types';
 import { walkMoveTree, type MoveTree } from '../moveTreeWalker';
 import { toastStore } from '../toastStore.svelte';
@@ -26,7 +26,7 @@ import { moveCue, resultCue } from '../soundCues';
 import { ROLL_ANIMATION_MS, PASS_DWELL_MS } from '../timings';
 import { lastMoveKeys } from '../lastMove';
 import { supportsPracticeOpeningPawn } from '../bots';
-import { dieStateFromValue } from '../live/turnReplay';
+import { castlingSide, consumeRookDie, dieStateFromValue } from '../live/turnReplay';
 import {
 	answerDrawOffer,
 	armDrawOffer,
@@ -43,12 +43,29 @@ import {
 
 /** The two seats of a practice game, in this surface's own vocabulary. */
 export type DrawSide = 'player' | 'bot';
+export type PracticeLayout = 'classical' | 'chess960';
 
 /** How long the bot dwells on a cube or draw decision before answering. */
 const BOT_DECISION_MS = 1200;
 const OPENING_PAWN_OPTIONS = { rollPolicy: 'opening-pawn' } as const;
 
 let DiceChess = (DiceChessEngine as any).DiceChess;
+
+/** Older engine bundles omit supportsChess960, so practice keeps their existing setup. */
+export function supportsPracticeChess960(algorithm: string): boolean {
+	const bots: { id: string; supportsChess960?: boolean }[] | undefined =
+		DiceChess.getAvailableBots?.(DiceChess.builtInBotRegistry?.());
+	return bots?.some((bot) => bot.id === algorithm && bot.supportsChess960 === true) ?? false;
+}
+
+function randomScharnaglNumber(): number {
+	const sample = new Uint16Array(1);
+	// 65,280 is the largest multiple of 960 within the range of a 16-bit sample.
+	do {
+		crypto.getRandomValues(sample);
+	} while (sample[0] >= 65_280);
+	return sample[0] % 960;
+}
 
 // Method to inject DiceChess instance for testing (exported for test use)
 export function setDiceChessInstance(instance: any) {
@@ -88,7 +105,7 @@ import {
 	type GameEndReason,
 	type LocalGameRecord,
 } from '../localGamesDB';
-import type { Color, GameEventInputWire } from '../ingest/types';
+import type { Color, GameEventInputWire, GameRulesInputWire } from '../ingest/types';
 import { PlayWithBotHistory, type BotMoveHistoryState } from './playWithBotHistory.svelte';
 import { PlayWithBotDice, type DieState } from './playWithBotDice.svelte';
 
@@ -242,11 +259,8 @@ export class PlayWithBotStore {
 	});
 
 	currentDice = $derived.by<DieState[]>(() => {
-		const source =
-			this.viewedIndex !== null
-				? (this.historyMap[String(this.viewedIndex)]?.dices ?? this.dice.currentDice)
-				: this.dice.currentDice;
-		return source.map((d) => ({ ...d }));
+		const viewed = this.viewedIndex === null ? undefined : this.historyMap[this.viewedIndex];
+		return viewed ? viewed.dices.map((die) => ({ ...die })) : this.displayDice();
 	});
 
 	/** [from, to] to highlight on the board — every move (own or bot's) writes its historyMap
@@ -309,8 +323,26 @@ export class PlayWithBotStore {
 
 	startTime = $state<string>('');
 	openingPawn = $state(false);
+	layout = $state<PracticeLayout>('classical');
+	scharnaglNumber = $state<number | undefined>(undefined);
 
 	private readonly initialFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+	private gameStartFen = this.initialFen;
+
+	private get rulesOptions(): RulesOptions | undefined {
+		if (this.layout === 'chess960') {
+			return { layout: this.layout, rollPolicy: this.openingPawn ? 'opening-pawn' : 'standard' };
+		}
+		return this.openingPawn ? OPENING_PAWN_OPTIONS : undefined;
+	}
+
+	private get botRules(): RulesOptions | undefined {
+		return this.layout === 'chess960' ? this.rulesOptions : undefined;
+	}
+
+	private get botDecisionOptions() {
+		return { algorithm: this.botAlgorithm, ...(this.botRules && { rules: this.botRules }) };
+	}
 
 	constructor() {
 		this.bot.initializeWorker();
@@ -321,6 +353,7 @@ export class PlayWithBotStore {
 		colorPref: 'white' | 'black' | 'random' = 'white',
 		algo: string = 'greedy',
 		openingPawn = false,
+		layout: PracticeLayout = 'classical',
 	) {
 		this.botAlgorithm = algo;
 		this.openingPawn = openingPawn && supportsPracticeOpeningPawn(algo);
@@ -335,6 +368,7 @@ export class PlayWithBotStore {
 		this.doubleDeclined = false;
 		this.turnTree = null;
 		this.turnMoves = [];
+		this.pendingPromotion = null;
 		// A session change mid roll-animation leaves this stuck true otherwise, permanently
 		// blocking canUserRoll/canUserDouble in the next game.
 		this.isAnimatingRoll = false;
@@ -346,7 +380,8 @@ export class PlayWithBotStore {
 		}
 
 		this.viewedIndex = null;
-		const startFen = this.openingPawn ? this.initialFen : this.parsedDfen.fen || this.initialFen;
+		const startFen = this.selectStartingPosition(layout);
+		this.gameStartFen = startFen;
 		this.liveBoardFen = startFen;
 		const activeColorToken = startFen.split(/\s+/)[1];
 		this.liveActiveColor = activeColorToken === 'b' ? 'b' : 'w';
@@ -393,6 +428,21 @@ export class PlayWithBotStore {
 			this.gameStatus = 'rolling';
 			this.tryAutoRoll();
 		}
+	}
+
+	private selectStartingPosition(layout: PracticeLayout): string {
+		this.layout = 'classical';
+		this.scharnaglNumber = undefined;
+		if (layout === 'chess960' && supportsPracticeChess960(this.botAlgorithm)) {
+			const number = randomScharnaglNumber();
+			const dfen = DiceChessEngine.chess960StartingDfen(number);
+			if (dfen) {
+				this.layout = 'chess960';
+				this.scharnaglNumber = number;
+				return dfen.trim().split(/\s+/).slice(0, 6).join(' ');
+			}
+		}
+		return this.openingPawn ? this.initialFen : this.parsedDfen.fen || this.initialFen;
 	}
 
 	private initializeClocks() {
@@ -522,7 +572,8 @@ export class PlayWithBotStore {
 
 	private rollForActiveSide(): DieState[] | undefined {
 		const color = this.liveActiveColor;
-		if (!this.openingPawn) {
+		const rules = this.rulesOptions;
+		if (!rules) {
 			return this.parsedDfen.dice && this.history.maxMoveIndex === 0
 				? this.getInitialDice(color)
 				: this.dice.generateRandomDice(color);
@@ -530,13 +581,9 @@ export class PlayWithBotStore {
 
 		// A configured practice game starts with White. A forced pass is recorded as a turn too.
 		const firstTurn = this.turnHistory.length < 2;
-		const count = DiceChess.requiredRandomDice(firstTurn, OPENING_PAWN_OPTIONS);
+		const count = DiceChess.requiredRandomDice(firstTurn, rules);
 		const randomFaces = this.dice.generateRandomDice(color, count).map(getDieValue);
-		const roll: PreparedRoll | undefined = DiceChess.prepareRoll(
-			randomFaces,
-			firstTurn,
-			OPENING_PAWN_OPTIONS,
-		);
+		const roll: PreparedRoll | undefined = DiceChess.prepareRoll(randomFaces, firstTurn, rules);
 		if (roll?.kind !== 'pool') {
 			logger.error('Engine rejected the configured practice roll');
 			toastStore.error(m.game_toast_turn_transition_failed());
@@ -550,6 +597,8 @@ export class PlayWithBotStore {
 		this.stopTimer();
 		this.gameStatus = 'idle';
 		this.openingPawn = false;
+		this.layout = 'classical';
+		this.scharnaglNumber = undefined;
 		this.dice.currentDice = [];
 		this.liveBoardFen = this.initialFen;
 		this.viewedIndex = null;
@@ -644,37 +693,57 @@ export class PlayWithBotStore {
 	private computeLegalTurnTree(dfen: string): { tree: MoveTree | null; hasLegalMoves: boolean } {
 		try {
 			if (typeof DiceChess?.getLegalTurnTree === 'function') {
-				const tree = DiceChess.getLegalTurnTree(dfen);
+				const tree = DiceChess.getLegalTurnTree(dfen, this.rulesOptions);
 				return { tree, hasLegalMoves: tree ? Object.keys(tree).length > 0 : false };
 			}
-			const uciMoves = DiceChess?.getLegalUciMoves?.(dfen) || [];
-			return { tree: null, hasLegalMoves: uciMoves.length > 0 };
 		} catch (e) {
 			logger.error('Error calculating legal turn tree for initial roll', e as Error);
-			try {
-				const uciMoves = DiceChess?.getLegalUciMoves?.(dfen) || [];
-				return { tree: null, hasLegalMoves: uciMoves.length > 0 };
-			} catch {
-				return { tree: null, hasLegalMoves: false };
-			}
+		}
+		// The first-move API only supports classical positions.
+		if (this.layout === 'chess960') return { tree: null, hasLegalMoves: false };
+		try {
+			const uciMoves = DiceChess?.getLegalUciMoves?.(dfen) || [];
+			return { tree: null, hasLegalMoves: uciMoves.length > 0 };
+		} catch {
+			return { tree: null, hasLegalMoves: false };
 		}
 	}
 
-	private recordRollInHistory(rolled: DieState[]): void {
+	private displayDice(): DieState[] {
+		const dice = this.dice.currentDice.map((die) => ({ ...die }));
+		if (this.layout !== 'chess960' || !this.currentTurnRecord?.start_dfen) return dice;
+		const { start_dfen, moves } = this.currentTurnRecord;
+		const playable: string | undefined = DiceChess.getPlayableDice(
+			start_dfen,
+			moves?.map(({ uci }) => uci),
+			this.rulesOptions,
+		);
+		if (typeof playable !== 'string') return dice;
+		const remaining = Array.from(playable.toLowerCase());
+		for (const die of dice) {
+			if (die.used) continue;
+			const index = remaining.indexOf(die.value.toLowerCase());
+			die.allowed = index !== -1;
+			if (index !== -1) remaining.splice(index, 1);
+		}
+		return dice;
+	}
+
+	private recordRollInHistory(): void {
 		if (
 			this.maxMoveIndex === 0 &&
 			this.historyMap['0'] &&
 			this.historyMap['0'].dices?.length === 0
 		) {
 			this.updateStateInHistory({
-				dices: structuredClone(rolled),
+				dices: this.displayDice(),
 			});
 		} else {
 			const rollIndex = this.maxMoveIndex + 1;
 			const rollState: BotMoveHistoryState = {
 				fen: this.liveBoardFen,
 				active_color: this.playerColor,
-				dices: structuredClone(rolled),
+				dices: this.displayDice(),
 				gameMoveHistoryMove: null,
 				leftTime: this.getLeftTimeMap(),
 			};
@@ -735,7 +804,7 @@ export class PlayWithBotStore {
 			moves: [],
 		};
 
-		this.recordRollInHistory(rolled);
+		this.recordRollInHistory();
 
 		if (!hasLegalMoves) {
 			this.handleUserNoLegalMoves(gameId);
@@ -750,7 +819,8 @@ export class PlayWithBotStore {
 		if (
 			this.gameStatus !== 'playing' ||
 			this.liveActiveColor !== this.playerColor ||
-			this.activeDrawOffer !== null
+			this.activeDrawOffer !== null ||
+			(this.layout === 'chess960' && this.turnTree === null)
 		) {
 			return new Map();
 		}
@@ -781,6 +851,7 @@ export class PlayWithBotStore {
 			const promos = walkMoveTree(this.turnTree, this.turnMoves).getPromotions(orig, dest);
 			if (promos.length > 0) return promos;
 		}
+		if (this.layout === 'chess960') return [];
 		const availableDice = this.dice.currentDice
 			.filter((d, i) => d.allowed && (!d.used || i === dieIndex))
 			.map((d) => getDieValue(d));
@@ -866,26 +937,6 @@ export class PlayWithBotStore {
 		}, 0);
 	}
 
-	/**
-	 * Handle castling die consumption after a successful move.
-	 * Marks the rook die as used when castling occurs.
-	 */
-	private handleCastlingDieConsumption(orig: string, dest: string, piece: string): void {
-		// Check if this is a castling move (king moves 2 squares horizontally)
-		if (piece.toLowerCase() !== 'k' || !orig || !dest) return;
-		const origCol = orig.codePointAt(0) ?? 0;
-		const destCol = dest.codePointAt(0) ?? 0;
-		if (Math.abs(origCol - destCol) === 2) {
-			const rookDieVal = getDieValue('r'); // Rook die value
-			const rookDieIndex = this.dice.currentDice.findIndex(
-				(d) => d.allowed && !d.used && getDieValue(d) === rookDieVal,
-			);
-			if (rookDieIndex !== -1) {
-				this.dice.markUsed(rookDieIndex);
-			}
-		}
-	}
-
 	completePromotion(piece: string) {
 		if (!this.pendingPromotion) return;
 		const { orig, dest, dieIndex } = this.pendingPromotion;
@@ -908,6 +959,7 @@ export class PlayWithBotStore {
 			orig,
 			dest,
 			promotionStr,
+			this.rulesOptions,
 		);
 		if (!nextBoardFenRaw) {
 			logger.error(`Engine rejected move ${orig}-${dest}`);
@@ -920,24 +972,21 @@ export class PlayWithBotStore {
 		const nextBoardFen = nextBoardFenRaw.split(/\s+/).slice(0, 6).join(' ');
 
 		this.liveBoardFen = nextBoardFen;
-		playCue(moveCue(oldBoardFen, orig + dest + (promotionStr || '')));
-
-		// Handle castling die consumption after successful move validation
+		const uci = orig + dest + (promotionStr || '');
+		const castle = castlingSide(oldBoardFen, orig, dest, this.layout);
+		playCue(castle ? 'castle' : moveCue(oldBoardFen, uci));
+		if (castle) consumeRookDie(this.dice.currentDice);
 		const pieceChar = getPieceFromFen(oldBoardFen, orig);
-		if (pieceChar) {
-			this.handleCastlingDieConsumption(orig, dest, pieceChar);
-		}
 
 		if (this.currentTurnRecord) {
-			const isCapture = getPieceFromFen(oldBoardFen, dest) !== null;
 			this.currentTurnRecord.moves?.push({
-				uci: orig + dest + (promotionStr || ''),
+				uci,
 				piece: pieceChar?.toUpperCase() || '',
-				is_capture: isCapture,
+				is_capture: !castle && getPieceFromFen(oldBoardFen, dest) !== null,
 				fen_after: nextBoardFen,
 			});
 		}
-		this.turnMoves.push(orig + dest + (promotionStr || ''));
+		this.turnMoves.push(uci);
 
 		const destPiece = getPieceFromFen(oldBoardFen, dest);
 		const isVictory = destPiece?.toLowerCase() === 'k';
@@ -947,11 +996,12 @@ export class PlayWithBotStore {
 		const newState: BotMoveHistoryState = {
 			fen: nextBoardFen,
 			active_color: this.playerColor,
-			dices: $state.snapshot(this.dice.currentDice),
+			dices: this.displayDice(),
 			gameMoveHistoryMove: {
 				from: orig,
 				to: dest,
 				promotion: 'NONE',
+				...(this.layout === 'chess960' && castle ? { castle } : {}),
 			},
 			leftTime: this.getLeftTimeMap(),
 		};
@@ -1026,7 +1076,7 @@ export class PlayWithBotStore {
 				botWantsToDouble = DiceChess.shouldBotOfferDouble(
 					currentDfen,
 					this.bet,
-					{ algorithm: this.botAlgorithm },
+					this.botDecisionOptions,
 					getPracticeBotRegistry(DiceChess),
 				);
 			}
@@ -1063,7 +1113,7 @@ export class PlayWithBotStore {
 				typeof DiceChess?.shouldBotOfferDraw === 'function'
 					? DiceChess.shouldBotOfferDraw(
 							currentDfen,
-							{ algorithm: this.botAlgorithm },
+							this.botDecisionOptions,
 							getPracticeBotRegistry(DiceChess),
 						)
 					: false;
@@ -1093,24 +1143,15 @@ export class PlayWithBotStore {
 		if (this.liveActiveColor === this.playerColor) return false;
 
 		const allVals = rolled.map((d) => getDieValue(d));
-		let botHasMoves = false;
-		try {
-			const uciMoves =
-				DiceChess.getLegalUciMoves(buildDfen(this.liveBoardFen, allVals, this.liveActiveColor)) ||
-				[];
-			if (uciMoves.length > 0) {
-				botHasMoves = true;
-			}
-		} catch (e) {
-			logger.error('Error calculating Bot legal moves for initial roll', e as Error);
-		}
+		const dfen = buildDfen(this.liveBoardFen, allVals, this.liveActiveColor);
+		const botHasMoves = this.botHasLegalMoves(dfen);
 
 		this.dice.currentDice = rolled;
 
 		this.currentTurnRecord = {
 			turn_number: this.turnHistory.length + 1,
 			active_color: this.botColor === 'w' ? 'WHITE' : 'BLACK',
-			start_dfen: buildDfen(this.liveBoardFen, allVals, this.botColor),
+			start_dfen: dfen,
 			moves: [],
 		};
 
@@ -1118,7 +1159,7 @@ export class PlayWithBotStore {
 		const rollState: BotMoveHistoryState = {
 			fen: this.liveBoardFen,
 			active_color: this.botColor,
-			dices: structuredClone(rolled),
+			dices: this.displayDice(),
 			gameMoveHistoryMove: null,
 			leftTime: this.getLeftTimeMap(),
 		};
@@ -1148,6 +1189,16 @@ export class PlayWithBotStore {
 		return true;
 	}
 
+	private botHasLegalMoves(dfen: string): boolean {
+		if (this.layout === 'chess960') return this.computeLegalTurnTree(dfen).hasLegalMoves;
+		try {
+			return (DiceChess.getLegalUciMoves(dfen) || []).length > 0;
+		} catch (e) {
+			logger.error('Error calculating Bot legal moves for initial roll', e as Error);
+			return false;
+		}
+	}
+
 	private async fetchBotMovesWithTimeout(): Promise<BotMove[] | null> {
 		const availableDice = this.availableDiceValues;
 		if (availableDice.length === 0) return null;
@@ -1161,6 +1212,7 @@ export class PlayWithBotStore {
 			availableDice,
 			this.botAlgorithm,
 			clock,
+			this.botRules,
 		);
 
 		let checkInterval: ReturnType<typeof setInterval> | null = null;
@@ -1235,6 +1287,7 @@ export class PlayWithBotStore {
 			move.from,
 			move.to,
 			move.promotion || undefined,
+			this.rulesOptions,
 		);
 		if (!nextBoardFenRaw) {
 			logger.error(`Engine rejected bot move ${move.from}-${move.to}`);
@@ -1246,15 +1299,16 @@ export class PlayWithBotStore {
 
 		const nextBoardFen = nextBoardFenRaw.split(/\s+/).slice(0, 6).join(' ');
 		this.liveBoardFen = nextBoardFen;
-		playCue(moveCue(prevBoard, move.from + move.to + (move.promotion || '')));
-		this.handleCastlingDieConsumption(move.from, move.to, movingPiece);
+		const uci = move.from + move.to + (move.promotion || '');
+		const castle = castlingSide(prevBoard, move.from, move.to, this.layout);
+		playCue(castle ? 'castle' : moveCue(prevBoard, uci));
+		if (castle) consumeRookDie(this.dice.currentDice);
 
 		if (this.currentTurnRecord) {
-			const isCapture = getPieceFromFen(prevBoard, move.to) !== null;
 			this.currentTurnRecord.moves?.push({
-				uci: move.from + move.to + (move.promotion || ''),
+				uci,
 				piece: movingPiece.toUpperCase(),
-				is_capture: isCapture,
+				is_capture: !castle && getPieceFromFen(prevBoard, move.to) !== null,
 				fen_after: nextBoardFen,
 			});
 		}
@@ -1266,11 +1320,12 @@ export class PlayWithBotStore {
 		const newState: BotMoveHistoryState = {
 			fen: nextBoardFen,
 			active_color: this.botColor,
-			dices: $state.snapshot(this.dice.currentDice),
+			dices: this.displayDice(),
 			gameMoveHistoryMove: {
 				from: move.from,
 				to: move.to,
 				promotion: move.promotion || 'NONE',
+				...(this.layout === 'chess960' && castle ? { castle } : {}),
 			},
 			leftTime: this.getLeftTimeMap(),
 		};
@@ -1448,13 +1503,15 @@ export class PlayWithBotStore {
 		let botAccepts: boolean | null = null;
 		try {
 			const botFen =
-				typeof DiceChess?.endTurn === 'function' ? DiceChess.endTurn(this.liveBoardFen) : null;
+				typeof DiceChess?.endTurn === 'function'
+					? DiceChess.endTurn(this.liveBoardFen, this.rulesOptions)
+					: null;
 			if (botFen && typeof DiceChess?.shouldBotAcceptDouble === 'function') {
 				const botDfen = botFen.trim().split(/\s+/).slice(0, 6).join(' ');
 				botAccepts = DiceChess.shouldBotAcceptDouble(
 					botDfen,
 					proposedBet,
-					{ algorithm: this.botAlgorithm },
+					this.botDecisionOptions,
 					getPracticeBotRegistry(DiceChess),
 				);
 			}
@@ -1594,7 +1651,7 @@ export class PlayWithBotStore {
 			if (typeof DiceChess?.shouldBotAcceptDraw === 'function') {
 				botAccepts = DiceChess.shouldBotAcceptDraw(
 					buildDfen(this.liveBoardFen, [], this.botColor),
-					{ algorithm: this.botAlgorithm },
+					this.botDecisionOptions,
 					getPracticeBotRegistry(DiceChess),
 				);
 			}
@@ -1670,7 +1727,7 @@ export class PlayWithBotStore {
 	}
 
 	private toggleActiveColorInFen(): boolean {
-		const nextFen = DiceChess.endTurn(this.liveBoardFen);
+		const nextFen = DiceChess.endTurn(this.liveBoardFen, this.rulesOptions);
 		if (nextFen) {
 			if (this.timeBonus && this.timeLimit !== null) {
 				if (this.liveActiveColor === 'w') {
@@ -1701,6 +1758,23 @@ export class PlayWithBotStore {
 		}
 	}
 
+	private recordedGameRules(): GameRulesInputWire | undefined {
+		if (!this.rulesOptions) return undefined;
+		let presetId = 'opening-pawn';
+		if (this.layout === 'chess960') {
+			presetId = this.openingPawn ? 'opening-pawn-960' : 'dice-chess-960';
+		}
+		return {
+			preset_id: presetId,
+			profile: 'dicechesscom',
+			layout: this.layout,
+			roll_policy: this.openingPawn ? 'opening-pawn' : 'standard',
+			revision: 1,
+			initial_dfen: this.gameStartFen,
+			...(this.scharnaglNumber !== undefined && { scharnagl_number: this.scharnaglNumber }),
+		};
+	}
+
 	private async saveGameRecord(result: number) {
 		// Settle the stake before persisting: the winner's payout (or the draw refund) must not
 		// silently vanish because the IndexedDB write failed.
@@ -1714,6 +1788,7 @@ export class PlayWithBotStore {
 			}
 		}
 		try {
+			const gameRules = this.recordedGameRules();
 			const gameRecord: LocalGameRecord = {
 				id: generateFallbackGameId(),
 				bot_id: `bot:${this.botAlgorithm}`,
@@ -1729,16 +1804,7 @@ export class PlayWithBotStore {
 				base_bet: this.baseBet,
 				mode: this.mode,
 				events: $state.snapshot(this.events),
-				...(this.openingPawn && {
-					game_rules: {
-						preset_id: 'opening-pawn',
-						profile: 'dicechesscom',
-						layout: 'classical',
-						roll_policy: OPENING_PAWN_OPTIONS.rollPolicy,
-						revision: 1,
-						initial_dfen: this.initialFen,
-					},
-				}),
+				...(gameRules && { game_rules: gameRules }),
 			};
 			chromeStore.pendingGameSaves++;
 			try {
