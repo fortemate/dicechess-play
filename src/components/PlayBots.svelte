@@ -24,9 +24,13 @@
 	import { supportsPracticeOpeningPawn } from '#lib/bots.js';
 	import { describeStartFailure, startBotGame } from '#lib/catalog/botChallenge.js';
 	import {
+		CLASSICAL_RULESET,
+		PlayBotError,
 		fetchCatalog,
+		rulesetOptions,
 		wakeBot,
 		type CatalogBot,
+		type GameRuleset,
 		type WakeResponse,
 	} from '#lib/catalog/catalogApi.js';
 	import { rememberBotGame } from '#lib/catalog/lastBotGame.js';
@@ -213,6 +217,7 @@
 		if (selectedKey !== entry.key) {
 			practiceOpeningPawn = false;
 			practiceChess960 = false;
+			arenaPresetChoice = undefined;
 		}
 		selectedKey = entry.key;
 		tableTerms = entry.kind === 'table' ? (entry.tables[0]?.terms ?? null) : null;
@@ -260,6 +265,49 @@
 	// Casual unless the visitor is signed in AND asks for rated: `RatedChoice` owns that gate.
 	let arenaRated = $state(preferencesStore.botChallengeRated);
 	const arenaGroups = $derived(botTimeControlChoices());
+	let arenaPresetChoice = $state<GameRuleset['presetId'] | undefined>(undefined);
+	const arenaRulesets = $derived(
+		selected.kind === 'arena'
+			? arenaRated
+				? [CLASSICAL_RULESET]
+				: selected.availableRulesets
+			: [],
+	);
+	const arenaRuleset = $derived(
+		arenaRulesets.find((ruleset) => ruleset.presetId === (arenaPresetChoice ?? 'dice-chess')) ??
+			arenaRulesets[0],
+	);
+	const arenaRuleFlags = $derived(arenaRuleset ? rulesetOptions(arenaRuleset) : undefined);
+	const offersChess960 = $derived(
+		arenaRulesets.some((ruleset) => rulesetOptions(ruleset).chess960),
+	);
+	const offersOpeningPawn = $derived(
+		arenaRulesets.some((ruleset) => rulesetOptions(ruleset).openingPawn),
+	);
+	const canChangeArenaLayout = $derived(
+		offersChess960 && arenaRulesets.some((ruleset) => !rulesetOptions(ruleset).chess960),
+	);
+	const canChangeArenaPawn = $derived(
+		arenaRulesets.some((ruleset) => {
+			const flags = rulesetOptions(ruleset);
+			return (
+				flags.chess960 === arenaRuleFlags?.chess960 &&
+				flags.openingPawn !== arenaRuleFlags?.openingPawn
+			);
+		}),
+	);
+
+	function chooseArenaRules(chess960: boolean, openingPawn: boolean) {
+		const matchingLayout = arenaRulesets.filter(
+			(ruleset) => rulesetOptions(ruleset).chess960 === chess960,
+		);
+		const next =
+			matchingLayout.find((ruleset) => rulesetOptions(ruleset).openingPawn === openingPawn) ??
+			matchingLayout[0];
+		if (!next) return;
+		arenaPresetChoice = next.presetId;
+		error = null;
+	}
 
 	// The chosen table of a table bot, remembered by its terms. The tables are read again every
 	// few seconds, and a place in that list would then point at another table: a casual choice
@@ -341,6 +389,11 @@
 		const timeControl = preset.value;
 		const preferredColor = arenaColor;
 		const rated = arenaRated;
+		if (!arenaRuleset) {
+			error = m.play_bot_rules_unavailable();
+			return;
+		}
+		const ruleset = arenaRuleset.presetId === 'dice-chess' ? undefined : arenaRuleset;
 		let left = false;
 		phase = 'waking';
 		try {
@@ -373,6 +426,7 @@
 					name: bot.name,
 					timeControl,
 					...(preferredColor === 'random' ? {} : { preferredColor }),
+					...(ruleset ? { ruleset } : {}),
 					// Sent even when false: casual is a statable choice, unlike a random seat.
 					rated,
 				},
@@ -388,13 +442,23 @@
 				timeControl,
 				preferredColor,
 				rated,
+				...(ruleset ? { ruleset } : {}),
 			});
 			// Full navigation: the board page connects fresh from the seat token in the address.
 			left = true;
 			phase = 'leaving';
 			window.location.href = url;
 		} catch (e) {
-			if (!destroyed) error = describeStartFailure(e);
+			if (destroyed) return;
+			error = describeStartFailure(e);
+			if (e instanceof PlayBotError && e.rulesetUnavailable) {
+				try {
+					const current = await fetchCatalog({ signal: AbortSignal.timeout(5000) });
+					if (!destroyed) catalog = current.bots;
+				} catch {
+					// Keep the last list and the explicit conflict if refreshing also failed.
+				}
+			}
 		} finally {
 			if (!destroyed && !left) phase = 'idle';
 		}
@@ -505,6 +569,8 @@
 				ratingWord(arenaRated),
 				colorWord(arenaColor === 'random' ? 'random' : arenaColor === 'White' ? 'white' : 'black'),
 			);
+			if (arenaRuleFlags?.chess960) parts.push(m.play_friend_variant_chess960());
+			if (arenaRuleFlags?.openingPawn) parts.push(m.play_friend_variant_opening_pawn());
 		} else if (chosenTable) {
 			parts.push(timeControlLabel(chosenTable.timeControl), ratingWord(chosenTable.rated));
 		}
@@ -539,12 +605,13 @@
 
 <svelte:window onpageshow={onPageShow} />
 
-{#snippet practiceRule(
+{#snippet ruleCheckbox(
 	id: string,
 	label: string,
 	description: string,
 	checked: boolean,
 	setChecked: (value: boolean) => void,
+	disabled = false,
 )}
 	<label
 		class="grid min-h-11 cursor-pointer grid-cols-[auto_1fr] content-center items-start gap-x-2 py-1 text-sm text-content has-disabled:cursor-not-allowed"
@@ -552,6 +619,7 @@
 		<input
 			type="checkbox"
 			{checked}
+			{disabled}
 			onchange={(event) => setChecked(event.currentTarget.checked)}
 			aria-labelledby={`${id}-label`}
 			aria-describedby={`${id}-description`}
@@ -756,7 +824,7 @@
 						{#if canChooseChess960 || canChooseOpeningPawn}
 							<div class="flex flex-col gap-1">
 								{#if canChooseChess960}
-									{@render practiceRule(
+									{@render ruleCheckbox(
 										'play-practice-chess960',
 										m.play_friend_variant_chess960(),
 										m.play_friend_variant_chess960_description(),
@@ -765,7 +833,7 @@
 									)}
 								{/if}
 								{#if canChooseOpeningPawn}
-									{@render practiceRule(
+									{@render ruleCheckbox(
 										'play-practice-opening-pawn',
 										m.play_friend_variant_opening_pawn(),
 										m.play_friend_variant_opening_pawn_description(),
@@ -789,10 +857,41 @@
 					actionLabel={m.play_start()}
 					{busyLabel}
 					{busy}
+					startDisabled={!arenaRuleset}
 					onstart={start}
 					{error}
 					{choicesClass}
-				/>
+				>
+					{#snippet extraChoices()}
+						{#if arenaRuleFlags}
+							{@const { chess960, openingPawn } = arenaRuleFlags}
+							{#if offersChess960}
+								{@render ruleCheckbox(
+									'play-arena-chess960',
+									m.play_friend_variant_chess960(),
+									m.play_friend_variant_chess960_description(),
+									chess960,
+									(value) => chooseArenaRules(value, openingPawn),
+									!canChangeArenaLayout,
+								)}
+							{/if}
+							{#if offersOpeningPawn}
+								{@render ruleCheckbox(
+									'play-arena-opening-pawn',
+									m.play_friend_variant_opening_pawn(),
+									canChangeArenaPawn || openingPawn
+										? m.play_friend_variant_opening_pawn_description()
+										: m.play_bot_pawn_unavailable(),
+									openingPawn,
+									(value) => chooseArenaRules(chess960, value),
+									!canChangeArenaPawn,
+								)}
+							{/if}
+						{:else}
+							<p class="text-sm text-content-muted">{m.play_bot_rules_unavailable()}</p>
+						{/if}
+					{/snippet}
+				</GameSetupPanel>
 			{:else}
 				<GameSetupPanel
 					name="play-table"

@@ -26,8 +26,9 @@ describe('catalogApi', () => {
 		};
 		const fetchMock = okJson(catalog);
 		vi.stubGlobal('fetch', fetchMock);
-		expect(await fetchCatalog()).toEqual(catalog);
-		expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/lobby/bots');
+		const signal = new AbortController().signal;
+		expect(await fetchCatalog({ signal })).toEqual(catalog);
+		expect(fetchMock).toHaveBeenCalledWith('http://localhost:8080/lobby/bots', { signal });
 	});
 
 	it('wakeBot POSTs to the URL-encoded team/name segments', async () => {

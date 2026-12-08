@@ -1,4 +1,5 @@
 import type { Seat, TimeControl } from '#lib/live/liveTypes.js';
+import { isGameRuleset, type GameRuleset } from './catalogApi.js';
 
 // The setup of the bot game this browser started most recently, so the board can offer an exact
 // rematch when it ends (#215).
@@ -28,6 +29,7 @@ export interface BotGameSetup {
 	timeControl: TimeControl;
 	preferredColor: Seat | 'random';
 	rated: boolean;
+	ruleset?: GameRuleset;
 }
 
 const KEY = 'dicechess-play-last-bot-game';
@@ -73,7 +75,8 @@ function isSetup(value: unknown): value is BotGameSetup {
 		(v.preferredColor === 'random' ||
 			v.preferredColor === 'White' ||
 			v.preferredColor === 'Black') &&
-		typeof v.rated === 'boolean'
+		typeof v.rated === 'boolean' &&
+		(v.ruleset === undefined || isGameRuleset(v.ruleset))
 	);
 }
 

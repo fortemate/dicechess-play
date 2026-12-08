@@ -93,9 +93,10 @@ describe('BotRematchButton', () => {
 		expect(playBotMock.mock.calls[0][0]).not.toHaveProperty('preferredColor');
 	});
 
-	it('records the NEW game, so a rematch of a rematch still has settings to replay', async () => {
+	it('rechecks the same ruleset on rematch and records it for the next game', async () => {
 		wakeBotMock.mockResolvedValue({ alive: true, busy: false });
-		const { getByRole } = render(BotRematchButton, { setup: SETUP });
+		const ruleset = { presetId: 'dice-chess-960', revision: 1 } as const;
+		const { getByRole } = render(BotRematchButton, { setup: { ...SETUP, rated: false, ruleset } });
 
 		await fireEvent.click(getByRole('button', { name: 'Rematch →' }));
 
@@ -104,8 +105,10 @@ describe('BotRematchButton', () => {
 			expect(stored && JSON.parse(stored)).toMatchObject({
 				gameId: 'new-game',
 				preferredColor: 'Black',
+				ruleset,
 			});
 		});
+		expect(playBotMock).toHaveBeenCalledWith(expect.objectContaining({ ruleset, rated: false }));
 	});
 
 	it('never starts a game when the bot fails to wake', async () => {

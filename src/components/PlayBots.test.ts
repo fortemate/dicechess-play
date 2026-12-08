@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
-import type { CatalogBot } from '#lib/catalog/catalogApi.js';
+import {
+	CLASSICAL_RULESET,
+	PlayBotError,
+	type CatalogBot,
+	type GameRuleset,
+} from '#lib/catalog/catalogApi.js';
 import type { Seek } from '#lib/live/liveTypes.js';
 import { preferencesStore } from '#lib/preferencesStore.svelte.js';
 
@@ -411,6 +416,7 @@ describe('PlayBots', () => {
 	});
 
 	describe('an arena bot', () => {
+		const chess960: GameRuleset = { presetId: 'dice-chess-960', revision: 1 };
 		const chooseWillow = async (view: View) => {
 			await fireEvent.click(await view.findByRole('radio', { name: /grove willow/ }));
 			return within(view.getByRole('region', { name: 'grove willow' }));
@@ -447,6 +453,105 @@ describe('PlayBots', () => {
 				rated: false,
 			});
 			expect(api.startPracticeGame).not.toHaveBeenCalled();
+		});
+
+		it('offers exact declared combinations and remembers the chosen ruleset for a rematch', async () => {
+			api.fetchCatalog.mockResolvedValue({
+				bots: [
+					bot('grove', 'willow', {
+						availableRulesets: [
+							CLASSICAL_RULESET,
+							chess960,
+							{ presetId: 'opening-pawn', revision: 1 },
+						],
+					}),
+				],
+			});
+			api.wakeBot.mockResolvedValue({ alive: true });
+			api.playBot.mockResolvedValue({ gameId: 'g1', token: 't1', seat: 'White' });
+			vi.stubGlobal('location', { href: 'about:blank', origin: 'https://play.example' });
+			const view = mount();
+			const setup = await chooseWillow(view);
+			const pawn = setup.getByRole('checkbox', {
+				name: 'Guaranteed opening pawn',
+			}) as HTMLInputElement;
+			await fireEvent.click(pawn);
+			expect(pawn.checked).toBe(true);
+			await fireEvent.click(setup.getByRole('checkbox', { name: 'Chess960' }));
+			expect(pawn.checked).toBe(false);
+			expect(pawn.disabled).toBe(true);
+
+			await fireEvent.click(setup.getByRole('button', { name: 'Start game' }));
+
+			await waitFor(() => expect(api.playBot).toHaveBeenCalledOnce());
+			expect(api.playBot.mock.calls[0][0]).toMatchObject({ rated: false, ruleset: chess960 });
+			await waitFor(() =>
+				expect(api.rememberBotGame).toHaveBeenCalledWith(
+					expect.objectContaining({ gameId: 'g1', ruleset: chess960 }),
+				),
+			);
+		});
+
+		it('refreshes withdrawn rules after a conflict without starting a different game', async () => {
+			api.fetchCatalog
+				.mockResolvedValueOnce({
+					bots: [bot('grove', 'willow', { availableRulesets: [CLASSICAL_RULESET, chess960] })],
+				})
+				.mockResolvedValueOnce({ bots: [bot('grove', 'willow', { availableRulesets: [] })] });
+			api.wakeBot.mockResolvedValue({ alive: true });
+			api.playBot.mockRejectedValue(new PlayBotError(409, '{"reason":"bot_ruleset_unavailable"}'));
+			const view = mount();
+			const setup = await chooseWillow(view);
+			await fireEvent.click(setup.getByRole('checkbox', { name: 'Chess960' }));
+			const start = setup.getByRole('button', { name: 'Start game' }) as HTMLButtonElement;
+			await fireEvent.click(start);
+
+			await waitFor(() => expect(api.fetchCatalog).toHaveBeenCalledTimes(2));
+			expect((await setup.findByRole('alert')).textContent).toContain(
+				'This bot no longer offers those rules.',
+			);
+			expect(api.playBot).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({ ruleset: chess960 }),
+			);
+			expect(setup.queryByRole('checkbox', { name: 'Chess960' })).toBeNull();
+			expect(start.disabled).toBe(true);
+		});
+
+		it('unlocks setup after a timed-out rules refresh and keeps the conflict visible', async () => {
+			const refresh = new AbortController();
+			const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(refresh.signal);
+			try {
+				api.fetchCatalog
+					.mockResolvedValueOnce({
+						bots: [bot('grove', 'willow', { availableRulesets: [CLASSICAL_RULESET, chess960] })],
+					})
+					.mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+						return new Promise((_, reject) => {
+							signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+						});
+					});
+				api.wakeBot.mockResolvedValue({ alive: true });
+				api.playBot.mockRejectedValue(
+					new PlayBotError(409, '{"reason":"bot_ruleset_unavailable"}'),
+				);
+				const setup = await chooseWillow(mount());
+				await fireEvent.click(setup.getByRole('checkbox', { name: 'Chess960' }));
+				const start = setup.getByRole('button', { name: 'Start game' }) as HTMLButtonElement;
+				await fireEvent.click(start);
+
+				await waitFor(() =>
+					expect(api.fetchCatalog).toHaveBeenLastCalledWith({ signal: refresh.signal }),
+				);
+				expect(timeout).toHaveBeenCalledWith(5000);
+				expect(start.disabled).toBe(true);
+				refresh.abort();
+				await waitFor(() => expect(start.disabled).toBe(false));
+				expect(setup.getByRole('alert').textContent).toContain(
+					'This bot no longer offers those rules.',
+				);
+			} finally {
+				timeout.mockRestore();
+			}
 		});
 
 		it('sends the colour and the clock that were chosen, and remembers them', async () => {

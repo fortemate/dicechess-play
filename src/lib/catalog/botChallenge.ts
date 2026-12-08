@@ -1,20 +1,12 @@
 import { PlayBotError, playBot, type PlayBotMatch, type PlayBotRequest } from './catalogApi';
 import { buildJoinUrl } from '#lib/live/seatLink.js';
+import { m } from '#lib/paraglide/messages.js';
 
-// The parts of "challenge a bot" that both entry points share (#215): the catalog/profile panel
-// (`BotChallengePanel`) and the rematch button on a finished board. Rune-free on purpose, like
-// `liveClient.ts` — components own their own phase state and layout, this module owns what it
-// means to start a game and how a failure reads.
+// Shared by the Play catalog and the rematch button on a finished board (#215).
 
 export const GENERIC_START_FAILURE = 'Could not start the game right now — try again in a minute.';
 
-/** play-api writes its 409 body specifically to be shown to a visitor — two distinct causes share
- * the status (an unfinished catalog game of the visitor's own vs. the bot being at its declared
- * concurrent-game limit), so displaying the server's own text is how the two stay distinguishable
- * without the client hardcoding either message. Capitalized and given a trailing period for
- * consistency with the surrounding copy; falls back to the generic message if the body is ever
- * empty (never expected, but a thrown response is not a promise about its own body).
- */
+/** Format the server's plain-text conflict message for the visitor. */
 export function presentableConflictMessage(body: string): string {
 	const trimmed = body.trim();
 	if (!trimmed) return GENERIC_START_FAILURE;
@@ -22,12 +14,11 @@ export function presentableConflictMessage(body: string): string {
 	return /[.!?]$/.test(capitalized) ? capitalized : `${capitalized}.`;
 }
 
-/** What to show a visitor when starting a game threw. A 409 has TWO distinct causes since play-api's
- * per-bot concurrency (#189) and only the server knows which, so its own text is surfaced; every
- * other status collapses to one honest message, same philosophy as the lobby's create/accept —
- * there is nothing more useful to say.
- */
+/** Translate the structured ruleset conflict and show the server's other conflict messages. */
 export function describeStartFailure(error: unknown): string {
+	if (error instanceof PlayBotError && error.rulesetUnavailable) {
+		return m.play_bot_rules_changed();
+	}
 	return error instanceof PlayBotError && error.status === 409
 		? presentableConflictMessage(error.body)
 		: GENERIC_START_FAILURE;
