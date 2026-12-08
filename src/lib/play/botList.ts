@@ -21,7 +21,12 @@
  * Pure and rune-free: the page owns the fetching and the polling, this module owns the shape.
  */
 import { PLAYABLE_BOTS } from '#lib/bots.js';
-import type { CatalogBot } from '#lib/catalog/catalogApi.js';
+import {
+	CLASSICAL_RULESET,
+	isGameRuleset,
+	type CatalogBot,
+	type GameRuleset,
+} from '#lib/catalog/catalogApi.js';
 import type { Seek, TimeControl } from '#lib/live/liveTypes.js';
 
 export interface StarterBot {
@@ -48,6 +53,7 @@ export interface ArenaBot {
 	provisional: boolean;
 	description: string | null;
 	state: ArenaState;
+	availableRulesets: GameRuleset[];
 }
 
 /** One open seek of a table bot: the terms of the game that sitting down starts. */
@@ -145,6 +151,7 @@ export function onlineBots(catalog: readonly CatalogBot[], seeks: readonly Seek[
 			provisional: bot.provisional,
 			description: bot.description,
 			state: arenaState(bot, seated.has(label)),
+			availableRulesets: (bot.availableRulesets ?? [CLASSICAL_RULESET]).filter(isGameRuleset),
 		};
 	});
 	arena.sort(

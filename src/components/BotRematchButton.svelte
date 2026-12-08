@@ -64,6 +64,7 @@
 					name: next.name,
 					timeControl: next.timeControl,
 					...(next.preferredColor === 'random' ? {} : { preferredColor: next.preferredColor }),
+					...(next.ruleset ? { ruleset: next.ruleset } : {}),
 					rated: next.rated,
 				},
 				location.origin,

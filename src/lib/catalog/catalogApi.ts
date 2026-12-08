@@ -1,5 +1,5 @@
 import { apiBase } from '../live/liveApi';
-import type { Seat, TimeControl } from '../live/liveTypes';
+import type { GameRules, Seat, TimeControl } from '../live/liveTypes';
 
 // REST client for the human-facing bot catalog (play-api ADR-0014). The wire mirrors
 // play-api's `CatalogRoutes.scala` verbatim (camelCase, like the rest of the live wire) —
@@ -27,6 +27,29 @@ export interface CatalogBot {
 	provisional: boolean;
 	description: string | null;
 	available?: boolean;
+	/** Older servers omit this field. An explicit empty list offers no casual rulesets. */
+	availableRulesets?: GameRuleset[];
+}
+
+export type GameRuleset = Pick<GameRules, 'presetId' | 'revision'>;
+
+export const CLASSICAL_RULESET: GameRuleset = { presetId: 'dice-chess', revision: 1 };
+
+const RULESET_OPTIONS = {
+	'dice-chess': { chess960: false, openingPawn: false },
+	'dice-chess-960': { chess960: true, openingPawn: false },
+	'opening-pawn': { chess960: false, openingPawn: true },
+	'opening-pawn-960': { chess960: true, openingPawn: true },
+} satisfies Record<GameRuleset['presetId'], { chess960: boolean; openingPawn: boolean }>;
+
+export function isGameRuleset(value: unknown): value is GameRuleset {
+	if (typeof value !== 'object' || value === null) return false;
+	const { presetId, revision } = value as Record<string, unknown>;
+	return revision === 1 && typeof presetId === 'string' && Object.hasOwn(RULESET_OPTIONS, presetId);
+}
+
+export function rulesetOptions(ruleset: GameRuleset) {
+	return RULESET_OPTIONS[ruleset.presetId];
 }
 
 export interface BotCatalog {
@@ -59,6 +82,7 @@ export interface PlayBotRequest {
 	timeControl: TimeControl;
 	preferredColor?: Seat;
 	rated?: boolean;
+	ruleset?: GameRuleset;
 }
 
 export interface PlayBotMatch {
@@ -67,12 +91,8 @@ export interface PlayBotMatch {
 	seat: Seat;
 }
 
-/** Thrown by `playBot` so callers can react to specific statuses without parsing anything
- * themselves. `body` is the server's own plain-text reason — play-api writes it specifically to be
- * shown (e.g. "you already have an active game…" vs "that bot is busy…"), so a 409 has TWO distinct
- * causes and this is how a caller tells them apart without hardcoding either message client-side.
- * Every other status collapses to one generic "unavailable" message (same philosophy as `lobbyApi`'s
- * create/accept) because there's nothing more useful to tell the visitor.
+/** A ruleset conflict has a stable JSON reason. Other 409 responses carry the server's text for
+ * the visitor, such as a busy bot or an existing game.
  */
 export class PlayBotError extends Error {
 	constructor(
@@ -80,6 +100,15 @@ export class PlayBotError extends Error {
 		public readonly body: string,
 	) {
 		super(`playBot failed: ${status}: ${body}`);
+	}
+
+	get rulesetUnavailable(): boolean {
+		if (this.status !== 409 || !this.body.trimStart().startsWith('{')) return false;
+		try {
+			return JSON.parse(this.body)?.reason === 'bot_ruleset_unavailable';
+		} catch {
+			return false;
+		}
 	}
 }
 

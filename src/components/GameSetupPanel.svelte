@@ -55,6 +55,7 @@
 		/** Shown on the button while `busy`. */
 		busyLabel?: string;
 		busy?: boolean;
+		startDisabled?: boolean;
 		onstart: () => void;
 		error?: string | null;
 		/** Classes for the block of choices, e.g. to fold it away on a narrow screen. */
@@ -76,6 +77,7 @@
 		actionLabel,
 		busyLabel,
 		busy = false,
+		startDisabled = false,
 		onstart,
 		error = null,
 		choicesClass = '',
@@ -136,7 +138,7 @@
 		size="lg"
 		block
 		onclick={onstart}
-		disabled={busy}
+		disabled={busy || startDisabled}
 		aria-busy={busy}
 		aria-live="polite"
 	>
