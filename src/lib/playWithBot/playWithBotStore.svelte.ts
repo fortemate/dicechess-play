@@ -1332,24 +1332,25 @@ export class PlayWithBotStore {
 		this.historyMap[String(moveIndex)] = newState;
 		this.maxMoveIndex = moveIndex;
 
-		if (isKingCaptured) {
-			this.stopTimer();
-			this.gameEndReason = 'mate';
-			if (this.currentTurnRecord) {
-				this.currentTurnRecord.end_dfen = this.liveBoardFen;
-				this.turnHistory.push(this.currentTurnRecord as DiceChessTurnHistory);
-				this.currentTurnRecord = null;
-			}
-			await new Promise((resolve) => setTimeout(resolve, 800));
-			if (this.startTime !== gameId || this.gameStatus !== 'bot_thinking') return 'stop';
-			this.finish('defeat');
-			botStatsStore.recordResult(this.botAlgorithm, 'loss');
-			toastStore.error(m.game_toast_defeat_king_captured());
-			void this.saveGameRecord(this.playerColor === 'w' ? -1 : 1);
-			return 'king_captured';
-		}
-
+		if (isKingCaptured) return this.finishBotKingCapture(gameId);
 		return 'continue';
+	}
+
+	private async finishBotKingCapture(gameId: string): Promise<'stop' | 'king_captured'> {
+		this.stopTimer();
+		this.gameEndReason = 'mate';
+		if (this.currentTurnRecord) {
+			this.currentTurnRecord.end_dfen = this.liveBoardFen;
+			this.turnHistory.push(this.currentTurnRecord as DiceChessTurnHistory);
+			this.currentTurnRecord = null;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 800));
+		if (this.startTime !== gameId || this.gameStatus !== 'bot_thinking') return 'stop';
+		this.finish('defeat');
+		botStatsStore.recordResult(this.botAlgorithm, 'loss');
+		toastStore.error(m.game_toast_defeat_king_captured());
+		void this.saveGameRecord(this.playerColor === 'w' ? -1 : 1);
+		return 'king_captured';
 	}
 
 	/** Greedy Bot Turn logic */
