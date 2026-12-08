@@ -517,6 +517,43 @@ describe('PlayBots', () => {
 			expect(start.disabled).toBe(true);
 		});
 
+		it('unlocks setup after a timed-out rules refresh and keeps the conflict visible', async () => {
+			const refresh = new AbortController();
+			const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(refresh.signal);
+			try {
+				api.fetchCatalog
+					.mockResolvedValueOnce({
+						bots: [bot('grove', 'willow', { availableRulesets: [CLASSICAL_RULESET, chess960] })],
+					})
+					.mockImplementationOnce(({ signal }: { signal: AbortSignal }) => {
+						return new Promise((_, reject) => {
+							signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+						});
+					});
+				api.wakeBot.mockResolvedValue({ alive: true });
+				api.playBot.mockRejectedValue(
+					new PlayBotError(409, '{"reason":"bot_ruleset_unavailable"}'),
+				);
+				const setup = await chooseWillow(mount());
+				await fireEvent.click(setup.getByRole('checkbox', { name: 'Chess960' }));
+				const start = setup.getByRole('button', { name: 'Start game' }) as HTMLButtonElement;
+				await fireEvent.click(start);
+
+				await waitFor(() =>
+					expect(api.fetchCatalog).toHaveBeenLastCalledWith({ signal: refresh.signal }),
+				);
+				expect(timeout).toHaveBeenCalledWith(5000);
+				expect(start.disabled).toBe(true);
+				refresh.abort();
+				await waitFor(() => expect(start.disabled).toBe(false));
+				expect(setup.getByRole('alert').textContent).toContain(
+					'This bot no longer offers those rules.',
+				);
+			} finally {
+				timeout.mockRestore();
+			}
+		});
+
 		it('sends the colour and the clock that were chosen, and remembers them', async () => {
 			api.wakeBot.mockResolvedValue({ alive: true });
 			api.playBot.mockResolvedValue({ gameId: 'g1', token: 't1', seat: 'Black' });

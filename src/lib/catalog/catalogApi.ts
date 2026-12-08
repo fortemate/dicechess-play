@@ -113,8 +113,8 @@ export class PlayBotError extends Error {
 }
 
 /** The bots currently open to human play, best rating first. */
-export async function fetchCatalog(): Promise<BotCatalog> {
-	const res = await fetch(`${apiBase()}/lobby/bots`);
+export async function fetchCatalog(options?: Pick<RequestInit, 'signal'>): Promise<BotCatalog> {
+	const res = await fetch(`${apiBase()}/lobby/bots`, options);
 	if (!res.ok) throw new Error(`fetchCatalog failed: ${res.status}`);
 	return (await res.json()) as BotCatalog;
 }

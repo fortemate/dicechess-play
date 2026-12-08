@@ -453,7 +453,7 @@
 			error = describeStartFailure(e);
 			if (e instanceof PlayBotError && e.rulesetUnavailable) {
 				try {
-					const current = await fetchCatalog();
+					const current = await fetchCatalog({ signal: AbortSignal.timeout(5000) });
 					if (!destroyed) catalog = current.bots;
 				} catch {
 					// Keep the last list and the explicit conflict if refreshing also failed.
