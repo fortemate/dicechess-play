@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as DiceChessEngine from '@fortemate/dicechess-engine';
-import type { RulesOptions } from '@fortemate/dicechess-engine';
+import { chess960StartingDfen, type RulesOptions } from '@fortemate/dicechess-engine';
 import {
 	PlayWithBotStore,
 	setDiceChessInstance,
@@ -15,10 +14,11 @@ import { MOVE_STEP_MS, PASS_DWELL_MS, ROLL_ANIMATION_MS } from '../timings';
 
 // jsdom has no media playback; the cues the store asks for are what these tests check.
 vi.mock('../sound', () => ({ playCue: vi.fn(), preloadSounds: vi.fn() }));
-vi.mock('@fortemate/dicechess-engine', async (importOriginal) => {
-	const engine = await importOriginal<typeof DiceChessEngine>();
-	return { ...engine, chess960StartingDfen: vi.fn(engine.chess960StartingDfen) };
-});
+vi.mock('@fortemate/dicechess-engine', () => ({
+	DiceChess: {},
+	chess960StartingDfen: vi.fn(),
+}));
+vi.mock('@fortemate/dicechess-engine/rules', () => ({ DiceChess: {} }));
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -228,6 +228,9 @@ describe('PlayWithBotStore guaranteed opening pawn', () => {
 
 describe('PlayWithBotStore Chess960', () => {
 	const chess960 = { layout: 'chess960', rollPolicy: 'standard' };
+	const startDfen0 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
+	const startDfen959 = 'rkrnnqbb/pppppppp/8/8/8/8/PPPPPPPP/RKRNNQBB w KQkq - 0 1';
+	const mockStartingDfen = vi.mocked(chess960StartingDfen);
 	let store: PlayWithBotStore;
 	let mock: ReturnType<typeof createMockDiceChess>;
 
@@ -243,6 +246,7 @@ describe('PlayWithBotStore Chess960', () => {
 	afterEach(() => {
 		store.endSession();
 		resetDiceChessInstance();
+		mockStartingDfen.mockReset();
 		vi.restoreAllMocks();
 		vi.useRealTimers();
 	});
@@ -263,6 +267,7 @@ describe('PlayWithBotStore Chess960', () => {
 		[true, 'opening-pawn-960', 'opening-pawn'],
 	] as const)('saves the starting position even without any turns (%s)', (pawn, preset, policy) => {
 		const save = vi.spyOn(localGamesDB, 'saveLocalGame').mockResolvedValue();
+		mockStartingDfen.mockReturnValueOnce(startDfen0).mockReturnValueOnce(startDfen959);
 		const samples = [65_280, 0, 959];
 		const random = crypto.getRandomValues.bind(crypto);
 		vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
@@ -274,8 +279,8 @@ describe('PlayWithBotStore Chess960', () => {
 		});
 		store.startNewGame('white', 'greedy', pawn, 'chess960');
 
-		const initialDfen = DiceChessEngine.chess960StartingDfen(0);
-		expect(store.currentBoardFen).toBe(initialDfen);
+		expect(mockStartingDfen).toHaveBeenNthCalledWith(1, 0);
+		expect(store.currentBoardFen).toBe(startDfen0);
 		expect(store.scharnaglNumber).toBe(0);
 		store.resignGame();
 		expect(save).toHaveBeenLastCalledWith(
@@ -286,7 +291,7 @@ describe('PlayWithBotStore Chess960', () => {
 					layout: 'chess960',
 					roll_policy: policy,
 					revision: 1,
-					initial_dfen: initialDfen,
+					initial_dfen: startDfen0,
 					scharnagl_number: 0,
 				},
 				moves_history: [],
@@ -294,8 +299,9 @@ describe('PlayWithBotStore Chess960', () => {
 		);
 
 		store.startNewGame('white', 'greedy', pawn, 'chess960');
+		expect(mockStartingDfen).toHaveBeenNthCalledWith(2, 959);
 		expect(store.scharnaglNumber).toBe(959);
-		expect(store.currentBoardFen).toBe(DiceChessEngine.chess960StartingDfen(959));
+		expect(store.currentBoardFen).toBe(startDfen959);
 		expect(samples).toEqual([]);
 	});
 
@@ -303,7 +309,7 @@ describe('PlayWithBotStore Chess960', () => {
 		const initialDfen = '4k3/8/8/8/8/8/P7/6KR w H - 0 1';
 		const afterCastle = '4k3/8/8/8/8/8/P7/5RK1 w - - 1 1';
 		const combined = { ...chess960, rollPolicy: 'opening-pawn' };
-		vi.mocked(DiceChessEngine.chess960StartingDfen).mockReturnValueOnce(initialDfen);
+		mockStartingDfen.mockReturnValueOnce(initialDfen);
 		mock.prepareRoll.mockReturnValue({ kind: 'pool', dice: [6, 4, 1] });
 		mock.getLegalTurnTree.mockReturnValue({ g1h1: { a2a3: {} } });
 		mock.getPlayableDice.mockImplementation((_dfen, moves) => (moves?.length ? 'P' : 'KRP'));
@@ -332,7 +338,7 @@ describe('PlayWithBotStore Chess960', () => {
 	it('passes Chess960 options to the bot and records a king–rook swap', async () => {
 		const initialDfen = '4k3/8/8/8/8/8/8/5KR1 w G - 0 1';
 		const afterCastle = '4k3/8/8/8/8/8/8/5RK1 w - - 1 1';
-		vi.mocked(DiceChessEngine.chess960StartingDfen).mockReturnValueOnce(initialDfen);
+		mockStartingDfen.mockReturnValueOnce(initialDfen);
 		mock.prepareRoll.mockReturnValue({ kind: 'pool', dice: [6, 4, 5] });
 		mock.getLegalTurnTree.mockReturnValue({ f1g1: {} });
 		mock.getPlayableDice.mockReturnValue('KR');
