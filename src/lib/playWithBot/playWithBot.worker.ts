@@ -1,18 +1,10 @@
 // src/lib/playWithBot/playWithBot.worker.ts
 
 import { DiceChess } from '@fortemate/dicechess-engine';
-import type { BotMove } from './playWithBotBot';
+import type { BotMove, WorkerRequest } from './playWithBotBot';
 import { getPracticeBotRegistry } from './practiceBotRegistry';
 
-type ClockOptions = { remainingMs: number; incrementMs: number };
-
-export type WorkerRequest = {
-	type: 'getBestMove';
-	payload: {
-		dfen: string;
-		options: { algorithm: string; clock?: ClockOptions; timeBudgetMs?: number };
-	};
-};
+export type { WorkerRequest } from './playWithBotBot';
 
 export type WorkerResponse = {
 	type: 'getBestMove';

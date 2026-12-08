@@ -71,4 +71,15 @@ describe('practice setup', () => {
 		startPracticeGame({ algorithm: 'greedy', color: 'white', timeIndex: 0, openingPawn: true });
 		expect(startNewGame).toHaveBeenCalledExactlyOnceWith('white', 'greedy', true);
 	});
+
+	it('passes Chess960 alongside the requested opening pawn to the store', () => {
+		startPracticeGame({
+			algorithm: 'greedy',
+			color: 'white',
+			timeIndex: 0,
+			openingPawn: true,
+			layout: 'chess960',
+		});
+		expect(startNewGame).toHaveBeenCalledExactlyOnceWith('white', 'greedy', true, 'chess960');
+	});
 });

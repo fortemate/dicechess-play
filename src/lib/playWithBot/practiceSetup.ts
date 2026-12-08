@@ -19,6 +19,7 @@ import { RATING_CATEGORY_LABELS } from '#lib/live/ratingCategory.js';
 import { timeControlLabel } from '#lib/live/timeControls.js';
 import { preferencesStore } from '#lib/preferencesStore.svelte.js';
 import { playWithBotStore } from '#lib/playWithBot/index.js';
+import type { PracticeLayout } from './playWithBotStore.svelte';
 
 export type PracticeColor = 'random' | 'white' | 'black';
 
@@ -96,6 +97,7 @@ export interface PracticeSetup {
 	/** An index into `PRACTICE_TIME_PRESETS`. */
 	timeIndex: number;
 	openingPawn?: boolean;
+	layout?: PracticeLayout;
 }
 
 /** Start the game. Needs no network: the engine and the bot run in the browser. */
@@ -107,5 +109,9 @@ export function startPracticeGame(setup: PracticeSetup): void {
 	// Rolling is not a decision in dice chess: the play site always rolls for the player, so the
 	// turn card never needs a Roll button.
 	preferencesStore.setAutoRollDice(true);
-	playWithBotStore.startNewGame(setup.color, setup.algorithm, setup.openingPawn);
+	if (setup.layout === undefined) {
+		playWithBotStore.startNewGame(setup.color, setup.algorithm, setup.openingPawn);
+	} else {
+		playWithBotStore.startNewGame(setup.color, setup.algorithm, setup.openingPawn, setup.layout);
+	}
 }

@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { RulesOptions } from '@fortemate/dicechess-engine';
+import { chess960StartingDfen, type RulesOptions } from '@fortemate/dicechess-engine';
 import {
 	PlayWithBotStore,
 	setDiceChessInstance,
 	resetDiceChessInstance,
+	supportsPracticeChess960,
 } from './playWithBotStore.svelte';
 import { preferencesStore } from '../preferencesStore.svelte';
 import { initialDrawOfferState } from '../draw/drawRules';
@@ -13,6 +14,11 @@ import { MOVE_STEP_MS, PASS_DWELL_MS, ROLL_ANIMATION_MS } from '../timings';
 
 // jsdom has no media playback; the cues the store asks for are what these tests check.
 vi.mock('../sound', () => ({ playCue: vi.fn(), preloadSounds: vi.fn() }));
+vi.mock('@fortemate/dicechess-engine', () => ({
+	DiceChess: {},
+	chess960StartingDfen: vi.fn(),
+}));
+vi.mock('@fortemate/dicechess-engine/rules', () => ({ DiceChess: {} }));
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -28,16 +34,18 @@ function createMockDiceChess() {
 	// the board/pieces part is left untouched (so a fixed piece is always findable at a fixed
 	// square), but callers checking "did the FEN actually change and restore" have something real
 	// to compare against, instead of every call coincidentally returning the identical string.
-	const applyMove = vi.fn((dfen: string, _from?: string, _to?: string, _promo?: string) => {
-		const parts = dfen.trim().split(/\s+/).slice(0, 6);
-		parts[4] = String((Number(parts[4]) || 0) + 1);
-		return parts.join(' ');
-	});
+	const applyMove = vi.fn(
+		(dfen: string, _from?: string, _to?: string, _promo?: string, _options?: RulesOptions) => {
+			const parts = dfen.trim().split(/\s+/).slice(0, 6);
+			parts[4] = String((Number(parts[4]) || 0) + 1);
+			return parts.join(' ');
+		},
+	);
 	const getLegalUciMoves = vi.fn((dfen: string) => {
 		const diceSuffix = dfen.trim().split(/\s+/)[6] ?? '';
 		return diceSuffix.length >= 1 ? ['e2e4'] : [];
 	});
-	const getLegalTurnTree = vi.fn((dfen: string) => {
+	const getLegalTurnTree = vi.fn((dfen: string, _options?: RulesOptions) => {
 		const uciMoves = getLegalUciMoves(dfen);
 		if (uciMoves.length === 0) return {};
 		const diceSuffix = dfen.trim().split(/\s+/)[6] ?? '';
@@ -51,7 +59,7 @@ function createMockDiceChess() {
 	const getBestMove = vi.fn((_dfen: string, _options?: unknown, _registry?: unknown) => ({
 		moves: [{ from: 'e7', to: 'e5', promotion: null }],
 	}));
-	const endTurn = vi.fn((fen: string) => {
+	const endTurn = vi.fn((fen: string, _options?: RulesOptions) => {
 		const parts = fen.trim().split(/\s+/);
 		parts[1] = parts[1] === 'w' ? 'b' : 'w';
 		return parts.join(' ');
@@ -66,11 +74,20 @@ function createMockDiceChess() {
 	return {
 		registry,
 		withOpeningBookBot: vi.fn(() => registry),
-		requiredRandomDice: vi.fn((firstTurn: boolean, _options?: RulesOptions) => (firstTurn ? 2 : 3)),
+		getAvailableBots: vi.fn((): { id: string; supportsChess960?: boolean }[] => []),
+		getPlayableDice: vi.fn(
+			(_dfen: string, _moves?: string[], _options?: RulesOptions): string | undefined => undefined,
+		),
+		requiredRandomDice: vi.fn((firstTurn: boolean, options?: RulesOptions) =>
+			firstTurn && options?.rollPolicy === 'opening-pawn' ? 2 : 3,
+		),
 		prepareRoll: vi.fn(
-			(randomFaces: readonly number[], firstTurn: boolean, _options?: RulesOptions) => ({
+			(randomFaces: readonly number[], firstTurn: boolean, options?: RulesOptions) => ({
 				kind: 'pool' as const,
-				dice: firstTurn ? [1, ...randomFaces] : [...randomFaces],
+				dice:
+					firstTurn && options?.rollPolicy === 'opening-pawn'
+						? [1, ...randomFaces]
+						: [...randomFaces],
 			}),
 		),
 		applyMove,
@@ -206,6 +223,159 @@ describe('PlayWithBotStore guaranteed opening pawn', () => {
 		expect(mock.requiredRandomDice).not.toHaveBeenCalled();
 		expect(mock.prepareRoll).not.toHaveBeenCalled();
 		expect(mock.getBestMove.mock.calls[0]?.[1]).toMatchObject({ algorithm: 'aggressive-book' });
+	});
+});
+
+describe('PlayWithBotStore Chess960', () => {
+	const chess960 = { layout: 'chess960', rollPolicy: 'standard' };
+	const startDfen0 = 'bbqnnrkr/pppppppp/8/8/8/8/PPPPPPPP/BBQNNRKR w KQkq - 0 1';
+	const startDfen959 = 'rkrnnqbb/pppppppp/8/8/8/8/PPPPPPPP/RKRNNQBB w KQkq - 0 1';
+	const mockStartingDfen = vi.mocked(chess960StartingDfen);
+	let store: PlayWithBotStore;
+	let mock: ReturnType<typeof createMockDiceChess>;
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		mock = createMockDiceChess();
+		setDiceChessInstance(mock);
+		store = new PlayWithBotStore();
+		preferencesStore.autoRollDice = false;
+		mock.getAvailableBots.mockReturnValue([{ id: 'greedy', supportsChess960: true }]);
+	});
+
+	afterEach(() => {
+		store.endSession();
+		resetDiceChessInstance();
+		mockStartingDfen.mockReset();
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	it('requires the selected engine bot to advertise Chess960', () => {
+		expect(supportsPracticeChess960('greedy')).toBe(true);
+		expect(supportsPracticeChess960('aggressive-book')).toBe(false);
+		mock.getAvailableBots.mockReturnValue([{ id: 'greedy' }]);
+		expect(supportsPracticeChess960('greedy')).toBe(false);
+
+		store.startNewGame('white', 'greedy', false, 'chess960');
+		expect(store.layout).toBe('classical');
+		expect(store.currentBoardFen).toBe(START_FEN);
+	});
+
+	it.each([
+		[false, 'dice-chess-960', 'standard'],
+		[true, 'opening-pawn-960', 'opening-pawn'],
+	] as const)('saves the starting position even without any turns (%s)', (pawn, preset, policy) => {
+		const save = vi.spyOn(localGamesDB, 'saveLocalGame').mockResolvedValue();
+		mockStartingDfen.mockReturnValueOnce(startDfen0).mockReturnValueOnce(startDfen959);
+		const samples = [65_280, 0, 959];
+		const random = crypto.getRandomValues.bind(crypto);
+		vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+			if (array instanceof Uint16Array && array.length === 1) {
+				array[0] = samples.shift()!;
+				return array;
+			}
+			return random(array);
+		});
+		store.startNewGame('white', 'greedy', pawn, 'chess960');
+
+		expect(mockStartingDfen).toHaveBeenNthCalledWith(1, 0);
+		expect(store.currentBoardFen).toBe(startDfen0);
+		expect(store.scharnaglNumber).toBe(0);
+		store.resignGame();
+		expect(save).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				game_rules: {
+					preset_id: preset,
+					profile: 'dicechesscom',
+					layout: 'chess960',
+					roll_policy: policy,
+					revision: 1,
+					initial_dfen: startDfen0,
+					scharnagl_number: 0,
+				},
+				moves_history: [],
+			}),
+		);
+
+		store.startNewGame('white', 'greedy', pawn, 'chess960');
+		expect(mockStartingDfen).toHaveBeenNthCalledWith(2, 959);
+		expect(store.scharnaglNumber).toBe(959);
+		expect(store.currentBoardFen).toBe(startDfen959);
+		expect(samples).toEqual([]);
+	});
+
+	it('follows king-to-rook castling and renders the roll-rooted continuation', async () => {
+		const initialDfen = '4k3/8/8/8/8/8/P7/6KR w H - 0 1';
+		const afterCastle = '4k3/8/8/8/8/8/P7/5RK1 w - - 1 1';
+		const combined = { ...chess960, rollPolicy: 'opening-pawn' };
+		mockStartingDfen.mockReturnValueOnce(initialDfen);
+		mock.prepareRoll.mockReturnValue({ kind: 'pool', dice: [6, 4, 1] });
+		mock.getLegalTurnTree.mockReturnValue({ g1h1: { a2a3: {} } });
+		mock.getPlayableDice.mockImplementation((_dfen, moves) => (moves?.length ? 'P' : 'KRP'));
+		mock.applyMove.mockReturnValueOnce(`${afterCastle} P`);
+		store.startNewGame('white', 'greedy', true, 'chess960');
+		const rolling = store.rollDice();
+		await vi.advanceTimersByTimeAsync(ROLL_ANIMATION_MS);
+		await rolling;
+
+		const rolled = `${initialDfen} KRP`;
+		expect(mock.requiredRandomDice).toHaveBeenCalledWith(true, combined);
+		expect(mock.getLegalTurnTree).toHaveBeenCalledWith(rolled, combined);
+		expect(store.legalMovesDests.get('g1')).toEqual(['h1']);
+		store.handleBoardMove('g1', 'h1');
+		expect(mock.applyMove).toHaveBeenCalledWith(rolled, 'g1', 'h1', undefined, combined);
+		expect(mock.getPlayableDice).toHaveBeenCalledWith(rolled, ['g1h1'], combined);
+		expect(store.currentBoardFen).toBe(afterCastle);
+		expect(store.lastMove).toEqual(['g1', 'h1', 'f1']);
+		expect(store.currentDice.map(({ used }) => used)).toEqual([true, true, false]);
+		expect(store.currentTurnRecord?.moves).toEqual([
+			{ uci: 'g1h1', piece: 'K', is_capture: false, fen_after: afterCastle },
+		]);
+		expect(store.legalMovesDests.get('a2')).toEqual(['a3']);
+	});
+
+	it('passes Chess960 options to the bot and records a king–rook swap', async () => {
+		const initialDfen = '4k3/8/8/8/8/8/8/5KR1 w G - 0 1';
+		const afterCastle = '4k3/8/8/8/8/8/8/5RK1 w - - 1 1';
+		mockStartingDfen.mockReturnValueOnce(initialDfen);
+		mock.prepareRoll.mockReturnValue({ kind: 'pool', dice: [6, 4, 5] });
+		mock.getLegalTurnTree.mockReturnValue({ f1g1: {} });
+		mock.getPlayableDice.mockReturnValue('KR');
+		mock.getBestMove.mockReturnValue({ moves: [{ from: 'f1', to: 'g1', promotion: null }] });
+		mock.applyMove.mockReturnValueOnce(`${afterCastle} Q`);
+		store.startNewGame('black', 'greedy', false, 'chess960');
+		await vi.advanceTimersByTimeAsync(500 + ROLL_ANIMATION_MS + MOVE_STEP_MS);
+
+		expect(mock.getLegalUciMoves).not.toHaveBeenCalled();
+		expect(mock.shouldBotOfferDraw).toHaveBeenCalledWith(
+			initialDfen,
+			{ algorithm: 'greedy', rules: chess960 },
+			mock.registry,
+		);
+		expect(mock.getBestMove).toHaveBeenCalledWith(
+			`${initialDfen} KRQ`,
+			expect.objectContaining({ algorithm: 'greedy', rules: chess960 }),
+			mock.registry,
+		);
+		expect(mock.applyMove).toHaveBeenCalledWith(
+			`${initialDfen} KRQ`,
+			'f1',
+			'g1',
+			undefined,
+			chess960,
+		);
+		expect(mock.endTurn).toHaveBeenCalledWith(afterCastle, chess960);
+		expect(store.lastMove).toEqual(['f1', 'g1']);
+		expect(store.historyMap[1].dices.map(({ allowed }) => allowed)).toEqual([true, true, false]);
+		expect(store.historyMap[store.maxMoveIndex].dices.map(({ used }) => used)).toEqual([
+			true,
+			true,
+			false,
+		]);
+		expect(store.turnHistory[0].moves).toEqual([
+			{ uci: 'f1g1', piece: 'K', is_capture: false, fen_after: afterCastle },
+		]);
 	});
 });
 

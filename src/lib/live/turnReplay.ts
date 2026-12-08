@@ -66,24 +66,19 @@ export function consumeRookDie(dice: DieState[]): void {
 	markDieUsed(dice, getDieValue('r'));
 }
 
-function recordMove(
+/** Mark the dice spent by a recorded move and identify castling for the board and move list. */
+export function consumeMoveDice(
 	fen: string,
 	dice: DieState[],
 	from: string,
 	to: string,
-	promotion: string | undefined,
-	layout: RulesOptions['layout'],
-): BoardMove {
+	layout?: RulesOptions['layout'],
+): BoardMove['castle'] {
 	const castle = castlingSide(fen, from, to, layout);
 	const piece = getPieceFromFen(fen, from);
 	if (piece) markDieUsed(dice, getDieValue(piece));
 	if (castle) consumeRookDie(dice);
-	return {
-		from,
-		to,
-		promotion: promotion?.toUpperCase() ?? 'NONE',
-		...(layout === 'chess960' && castle ? { castle } : {}),
-	};
+	return castle;
 }
 
 /** Walks a turn's UCI micro-moves through the engine, producing one entry per move — or one PASS
@@ -151,12 +146,17 @@ export function expandTurn(
 			break;
 		}
 
-		const recorded = recordMove(nextBoardFen, tempDiceState, from, dest, promo, options?.layout);
+		const castle = consumeMoveDice(nextBoardFen, tempDiceState, from, dest, options?.layout);
 		nextBoardFen = applied.split(/\s+/).slice(0, 6).join(' ');
 		entries.push({
 			fen: nextBoardFen,
 			dices: tempDiceState.map((d) => ({ ...d })),
-			move: recorded,
+			move: {
+				from,
+				to: dest,
+				promotion: promo?.toUpperCase() ?? 'NONE',
+				...(options?.layout === 'chess960' && castle ? { castle } : {}),
+			},
 		});
 		previousApplied = applied;
 		currentDfen = applied;

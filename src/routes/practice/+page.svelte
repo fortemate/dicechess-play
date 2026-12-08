@@ -14,6 +14,7 @@
 	import TurnCard from '../../components/TurnCard.svelte';
 	import PreRollDrawGate from '../../components/PreRollDrawGate.svelte';
 	import Button from '../../components/ui/Button.svelte';
+	import Tag from '../../components/ui/Tag.svelte';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import { preferencesStore } from '#lib/preferencesStore.svelte.js';
 	import { preloadSounds } from '#lib/sound.js';
@@ -22,6 +23,7 @@
 	import { BOTS } from '#lib/bots.js';
 	import { RESIGN_CONFIRM_MS } from '#lib/timings.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { gameRulesLabel } from '#lib/live/gameRulesLabel.js';
 	import {
 		PRACTICE_TIME_PRESETS,
 		practiceTimeLabel,
@@ -47,6 +49,13 @@
 	const yourColorName = $derived(colorName(store.playerColor));
 	const botColorName = $derived(colorName(store.playerColor === 'w' ? 'b' : 'w'));
 	const botName = $derived(bot?.label ?? m.game_practice_bot());
+	const rulesLabel = $derived.by(() => {
+		if (store.layout !== 'chess960') return undefined;
+		return gameRulesLabel({
+			presetId: store.openingPawn ? 'opening-pawn-960' : 'dice-chess-960',
+			scharnaglNumber: store.scharnaglNumber,
+		});
+	});
 	$effect(() => {
 		chromeStore.holdReload = !inLobby && !isOver;
 		return () => {
@@ -97,6 +106,7 @@
 			color: selectedColor,
 			timeIndex: selectedTime,
 			openingPawn: store.openingPawn,
+			...(store.layout === 'chess960' && { layout: store.layout }),
 		});
 	}
 
@@ -261,6 +271,7 @@
 		{/snippet}
 
 		{#snippet underBoard()}
+			{#if rulesLabel}<Tag class="self-start">{rulesLabel}</Tag>{/if}
 			<!-- The step controls are for reviewing a finished game (#279). A player on move has no
 			     use for them, and they would take the row right under the board. A move clicked in
 			     the list still shows its position; this is then the way back. -->

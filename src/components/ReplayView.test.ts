@@ -99,9 +99,11 @@ describe('replay view', () => {
 		await fireEvent.keyDown(window, { key: 'End' });
 		await fireEvent.keyDown(window, { key: 'ArrowRight' });
 		expect(fen(view)).toBe('after-3');
+		expect(view.getByTestId('board').getAttribute('data-last-move')).toBe('g1 f3');
 
 		await fireEvent.keyDown(window, { key: 'Home' });
 		expect(fen(view)).toBe('start');
+		expect(view.getByTestId('board').getAttribute('data-last-move')).toBe('');
 	});
 
 	it('leaves the keys to a form control the visitor is typing in', async () => {

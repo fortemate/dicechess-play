@@ -1,12 +1,17 @@
-// The live board and public replay render the same server-selected preset label, including the
-// Scharnagl number when the server records the Chess960 opening position.
+// Live games and replays share the preset label, including the recorded Chess960 position number.
 import { m } from '#lib/paraglide/messages.js';
+import type { GameRulesInputWire } from '../ingest/types';
 import type { GameRules } from './liveTypes';
 
-export function gameRulesLabel(rules?: GameRules): string | undefined {
+type RecordedPreset =
+	| Pick<GameRules, 'presetId' | 'scharnaglNumber'>
+	| Pick<GameRulesInputWire, 'preset_id' | 'scharnagl_number'>;
+
+export function gameRulesLabel(rules?: RecordedPreset): string | undefined {
 	if (!rules) return undefined;
-	const number = rules.scharnaglNumber;
-	switch (rules.presetId) {
+	const preset = 'presetId' in rules ? rules.presetId : rules.preset_id;
+	const number = 'presetId' in rules ? rules.scharnaglNumber : rules.scharnagl_number;
+	switch (preset) {
 		case 'dice-chess':
 			return undefined;
 		case 'dice-chess-960':

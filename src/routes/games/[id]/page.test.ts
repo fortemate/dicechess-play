@@ -99,6 +99,30 @@ describe('game page — a game saved on the device', () => {
 		expect(empty.getByText('No moves were recorded for this game.')).toBeTruthy();
 	});
 
+	it('shows the saved Chess960 start and preset even without any recorded turns', async () => {
+		const initialDfen = 'bqnnrkrb/pppppppp/8/8/8/8/PPPPPPPP/BQNNRKRB w KQkq - 0 1';
+		const gameRules = {
+			preset_id: 'opening-pawn-960',
+			profile: 'dicechesscom',
+			layout: 'chess960',
+			roll_policy: 'opening-pawn',
+			revision: 1,
+			initial_dfen: initialDfen,
+			scharnagl_number: 3,
+		};
+		db.getLocalGame.mockResolvedValue({ ...RECORD, game_rules: gameRules });
+		history.reconstructHistoryMap.mockReturnValue({
+			historyMap: { '0': state(initialDfen) },
+			maxMoveIndex: 0,
+		});
+		const view = render(GamePage);
+
+		expect((await view.findByTestId('board')).getAttribute('data-fen')).toBe(initialDfen);
+		expect(view.getByText(/Chess960 position 3 with guaranteed opening pawn/)).toBeTruthy();
+		expect(view.getByText('No moves were recorded for this game.')).toBeTruthy();
+		expect(history.reconstructHistoryMap).toHaveBeenCalledWith([], gameRules);
+	});
+
 	it('has no rating, no fairness card and nothing to share, and says where the game lives', async () => {
 		const view = render(GamePage);
 

@@ -45,6 +45,8 @@
 		meta: string;
 		historyMap: Record<string, BotMoveHistoryState>;
 		maxMoveIndex: number;
+		/** Show the recorded starting arrangement when a configured game ended before play. */
+		showStartingPosition?: boolean;
 		/** The side at the bottom when the replay opens. The visitor may turn the board round. */
 		orientation?: 'white' | 'black';
 		/** Identifies the game. When it changes, the replay starts again from the first position:
@@ -64,6 +66,7 @@
 		meta,
 		historyMap,
 		maxMoveIndex,
+		showStartingPosition = false,
 		orientation: openingOrientation = 'white',
 		gameKey,
 		result,
@@ -87,7 +90,8 @@
 
 	const historyBlocks = $derived(buildTurnBlocks(historyMap, maxMoveIndex));
 	const current = $derived(historyMap[String(currentMoveIndex)]);
-	const lastMove = $derived(lastMoveKeys(current));
+	// Give Chessground an empty list on roll and starting positions to clear the previous highlight.
+	const lastMove = $derived(lastMoveKeys(current) ?? []);
 	const hasMoves = $derived(maxMoveIndex > 0);
 
 	function setMove(index: number) {
@@ -162,7 +166,7 @@
 	</header>
 
 	<div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-		{#if hasMoves}
+		{#if hasMoves || (showStartingPosition && current?.fen)}
 			<section
 				aria-label={m.games_replay_board()}
 				class="flex w-full min-w-0 flex-col gap-2.5 lg:max-w-[640px] lg:flex-1"
@@ -178,12 +182,14 @@
 					/>
 				</div>
 				{@render strip(bottom)}
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<MoveStepper {currentMoveIndex} {maxMoveIndex} onSetMove={setMove} />
-					<Button aria-pressed={flipped} onclick={() => (flipped = !flipped)}>
-						{m.game_watch_flip()}
-					</Button>
-				</div>
+				{#if hasMoves}
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<MoveStepper {currentMoveIndex} {maxMoveIndex} onSetMove={setMove} />
+						<Button aria-pressed={flipped} onclick={() => (flipped = !flipped)}>
+							{m.game_watch_flip()}
+						</Button>
+					</div>
+				{/if}
 			</section>
 		{/if}
 

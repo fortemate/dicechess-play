@@ -42,6 +42,7 @@ function storeState(overrides: Record<string, unknown> = {}) {
 		gameEndReason: null,
 		playerColor: 'w',
 		openingPawn: false,
+		layout: 'classical',
 		activeColor: 'w',
 		currentDice: [],
 		historyBlocks: [],
@@ -212,6 +213,19 @@ describe('/practice with a game started on Play', () => {
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
 		expect(store.startNewGame).toHaveBeenCalledWith(expect.anything(), 'random', true);
+	});
+
+	it('shows the starting position and keeps both rules for a Chess960 rematch', async () => {
+		const { store } = renderPage({
+			botAlgorithm: 'random',
+			gameStatus: 'victory',
+			openingPawn: true,
+			layout: 'chess960',
+			scharnaglNumber: 0,
+		});
+		expect(screen.getByText('Chess960 position 0 with guaranteed opening pawn')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Rematch' }));
+		expect(store.startNewGame).toHaveBeenCalledWith(expect.anything(), 'random', true, 'chess960');
 	});
 });
 
