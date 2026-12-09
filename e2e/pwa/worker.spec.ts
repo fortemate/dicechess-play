@@ -4,6 +4,7 @@ import { buildJoinUrl } from '../../src/lib/live/seatLink';
 import type { CreateGameResponse } from '../../src/lib/live/liveTypes';
 
 const deadline = 30_000;
+const isolatedApi = process.env.PLAY_PWA_TEST_API_URL;
 
 test.beforeEach(async ({ request }) => {
 	expect((await request.post('/__pwa_test__/publish?revision=a')).status()).toBe(204);
@@ -115,6 +116,82 @@ async function precachedShells(page: Page) {
 	});
 }
 
+test('a late practice window can still load A assets after B takes control', async ({
+	context,
+	page,
+	request,
+}) => {
+	await controlled(page, '/play');
+	const oldEntries = await page.evaluate(async () =>
+		(await (await caches.open((await caches.keys())[0])).keys())
+			.map((entry) => new URL(entry.url).pathname)
+			.filter((path) => path.startsWith('/_app/immutable/')),
+	);
+	try {
+		// Keep the old worker busy after B asks to take over. This makes the gap
+		// between the window snapshot and browser activation observable.
+		await page.evaluate(() => {
+			void fetch('/_app/immutable/pwa-test-blocked.js');
+		});
+		await expect
+			.poll(async () => await (await request.get('/__pwa_test__/blocked')).json())
+			.toBe(1);
+		await request.post('/__pwa_test__/publish');
+		await update(page);
+		await expect.poll(() => page.evaluate(() => document.body.inert)).toBe(true);
+		// A failed prepare expires after three seconds. Still being inert after
+		// that point proves the candidate committed before opening this window.
+		const committed = await page.evaluate(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 3100));
+			return document.body.inert;
+		});
+		expect(committed).toBe(true);
+		expect(await waiting(page)).toBe('installed');
+
+		const late = await context.newPage();
+		const initial = await late.goto('/play');
+		expect(await initial?.headerValue('x-pwa-test-revision')).toBe('a');
+		await startPractice(late);
+		const lateRevisions = documentRevisions(late);
+		const originalRevisions = documentRevisions(page);
+		await request.post('/__pwa_test__/blocked');
+		await expect.poll(() => originalRevisions, { timeout: deadline }).toEqual(['b']);
+		await expect
+			.poll(() =>
+				late.evaluate(
+					async () =>
+						navigator.serviceWorker.controller ===
+						(await navigator.serviceWorker.getRegistration())?.active,
+				),
+			)
+			.toBe(true);
+		await expect(late.locator('cg-board')).toBeVisible();
+		expect(lateRevisions).toEqual([]);
+		const staleAssets = await Promise.all(
+			oldEntries.map(async (path) => [(await request.head(path)).status(), path] as const),
+		);
+		const oldAsset = staleAssets.find(([status]) => status === 404)?.[1];
+		expect(oldAsset).toBeDefined();
+		const preserved = await late.evaluate(async (path) => {
+			const response = await fetch(path);
+			return [response.status, response.headers.get('x-pwa-test-revision')];
+		}, oldAsset!);
+		expect(preserved).toEqual([200, 'a']);
+		await resign(late);
+		await expect.poll(() => lateRevisions, { timeout: deadline }).toEqual(['b']);
+		await expect.poll(async () => (await gameRecords(late)).length).toBe(1);
+
+		const next = documentRevisions(late);
+		await request.post('/__pwa_test__/publish?revision=c');
+		await update(late);
+		await expect.poll(() => next, { timeout: deadline }).toEqual(['c']);
+		await expect.poll(() => precachedShells(late)).toEqual(['b', 'c']);
+		expect(await late.evaluate(async (path) => (await fetch(path)).status, oldAsset!)).toBe(404);
+	} finally {
+		await request.post('/__pwa_test__/blocked');
+	}
+});
+
 for (const name of ['desktop', 'mobile'] as const) {
 	for (const settled of [false, true]) {
 		test(`idle ${name} installation updates once (${settled ? 'settled' : 'immediate'})`, async ({
@@ -201,7 +278,7 @@ for (const settled of [false, true]) {
 		await resign(game);
 		await expect.poll(() => gameRevisions, { timeout: deadline }).toEqual(['b']);
 		await expect.poll(() => idleRevisions, { timeout: deadline }).toEqual(['b']);
-		await expect.poll(() => precachedShells(game)).toEqual(['b']);
+		await expect.poll(() => precachedShells(game)).toEqual(['a', 'b']);
 		await expect.poll(async () => (await gameRecords(game)).length).toBe(2);
 		expect(await gameRecords(game)).toContain(prior[0]);
 		await expect(idle.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -212,51 +289,101 @@ for (const settled of [false, true]) {
 	});
 }
 
-test('legacy installed documents can close safely and reopen on the new worker', async ({
-	browser,
-	baseURL,
-	request,
-}) => {
-	test.skip(!process.env.PLAY_PWA_LEGACY_DIST, 'Requires the baseline production distribution');
-	await request.post('/__pwa_test__/publish?revision=legacy');
-	const context = await browser.newContext({ baseURL });
-	try {
-		const game = await context.newPage();
-		await controlled(game, '/play');
-		await startPractice(game);
-		const idle = await context.newPage();
-		await idle.goto('/me');
-		await expect.poll(() => idle.evaluate(() => window.__dcBooted)).toBe(true);
-		const gameRevisions = documentRevisions(game);
-		await request.post('/__pwa_test__/publish');
-		await update(idle);
-		await expect.poll(() => waiting(game), { timeout: deadline }).toBe('installed');
-		await resign(game);
-		await expect.poll(async () => (await gameRecords(game)).length).toBe(1);
-		const prior = await gameRecords(game);
-		expect(gameRevisions).toEqual([]);
-		expect(await waiting(game)).toBe('installed');
-		await idle.close();
-		await game.close();
-		const reopened = await context.newPage();
-		const revisions = documentRevisions(reopened);
-		await reopened.goto('/play');
-		await expect.poll(() => revisions, { timeout: deadline }).toContain('b');
-		await expect.poll(() => reopened.evaluate(() => window.__dcBooted)).toBe(true);
-		expect(await gameRecords(reopened)).toEqual(prior);
-	} finally {
-		await context.close();
-	}
-});
+if (process.env.PLAY_PWA_LEGACY_DIST) {
+	test('legacy installed documents can close safely and reopen on the new worker', async ({
+		browser,
+		baseURL,
+		request,
+	}) => {
+		await request.post('/__pwa_test__/publish?revision=legacy');
+		const context = await browser.newContext({ baseURL });
+		try {
+			const game = await context.newPage();
+			await controlled(game, '/play');
+			await startPractice(game);
+			const idle = await context.newPage();
+			await idle.goto('/me');
+			await expect.poll(() => idle.evaluate(() => window.__dcBooted)).toBe(true);
+			const gameRevisions = documentRevisions(game);
+			await request.post('/__pwa_test__/publish');
+			await update(idle);
+			await expect.poll(() => waiting(game), { timeout: deadline }).toBe('installed');
+			await resign(game);
+			await expect.poll(async () => (await gameRecords(game)).length).toBe(1);
+			const prior = await gameRecords(game);
+			expect(gameRevisions).toEqual([]);
+			expect(await waiting(game)).toBe('installed');
+			await idle.close();
+			await game.close();
+			const reopened = await context.newPage();
+			const revisions = documentRevisions(reopened);
+			await reopened.goto('/play');
+			await expect.poll(() => revisions, { timeout: deadline }).toContain('b');
+			await expect.poll(() => reopened.evaluate(() => window.__dcBooted)).toBe(true);
+			expect(await gameRecords(reopened)).toEqual(prior);
+		} finally {
+			await context.close();
+		}
+	});
 
-for (const name of ['desktop', 'mobile'] as const) {
+	test('an offline legacy install can download its first upgrade after reopening', async ({
+		context,
+		page,
+		request,
+	}) => {
+		await request.post('/__pwa_test__/publish?revision=legacy');
+		await controlled(page, '/play');
+		await context.setOffline(true);
+		await request.post('/__pwa_test__/publish');
+		expect(await waiting(page)).toBeUndefined();
+		await page.close();
+		await context.setOffline(false);
+		const reopened = await context.newPage();
+		const initial = await reopened.goto('/play');
+		expect(await initial?.headerValue('x-pwa-test-revision')).toBe('legacy');
+		await expect.poll(() => reopened.evaluate(() => window.__dcBooted)).toBe(true);
+		await update(reopened);
+		await expect.poll(() => waiting(reopened), { timeout: deadline }).toBe('installed');
+		await reopened.close();
+		const upgraded = await context.newPage();
+		const revisions = documentRevisions(upgraded);
+		await upgraded.goto('/play');
+		await expect.poll(() => revisions, { timeout: deadline }).toContain('b');
+	});
+}
+
+if (isolatedApi) {
+	test('profile retries the real opponents request after reconnecting', async ({
+		context,
+		page,
+	}) => {
+		await controlled(page, '/play');
+		await context.setOffline(true);
+		await page.goto('/me');
+		await expect(page.getByRole('alert')).toContainText('Your online record is not available');
+		const retry = page.getByRole('button', { name: 'Retry loading online record' });
+		await context.setOffline(false);
+		const result = page.waitForResponse((response) => response.url().endsWith('/opponents'));
+		await retry.click();
+		expect((await result).status()).toBe(200);
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(retry).toHaveCount(0);
+	});
+}
+
+const connectedViewports = isolatedApi
+	? [
+			{ name: 'desktop', api: isolatedApi },
+			{ name: 'mobile', api: isolatedApi },
+		]
+	: [];
+
+for (const { name, api } of connectedViewports) {
 	test(`connected ${name} tabs retain the live game through a waiting update`, async ({
 		browser,
 		baseURL,
 		request,
 	}, testInfo) => {
-		const api = process.env.PLAY_PWA_TEST_API_URL;
-		test.skip(!api, 'Requires the isolated Play API and shared HTTP cache');
 		const home = baseURL!;
 		const context = await browser.newContext({
 			...(name === 'mobile' ? devices['Pixel 7'] : {}),
@@ -412,7 +539,7 @@ for (const name of ['desktop', 'mobile'] as const) {
 				await resign(page, mobile);
 				await expect.poll(() => revisions, { timeout: deadline }).toEqual(['b']);
 				await expect.poll(async () => (await gameRecords(page)).length).toBe(1);
-				await expect.poll(() => precachedShells(page)).toEqual(['b']);
+				await expect.poll(() => precachedShells(page)).toEqual(['a', 'b']);
 			} finally {
 				await context.close();
 			}

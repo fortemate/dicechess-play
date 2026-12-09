@@ -377,17 +377,21 @@ are recorded by play-api itself, not from here.
 
 ## Deploy
 
-Run `npm run test:pwa` to build two production revisions and exercise service-worker registration,
+Run `npm run test:pwa` to build production revisions and exercise service-worker registration,
 offline SPA navigation and same-origin updates with real Chromium workers. The waiting worker
 asks each open app window to confirm its game and local saves have finished before taking control.
+It also keeps the previous precache available to windows opened during the handover.
 Set `PLAY_PWA_LEGACY_DIST` to an already built baseline to exercise the installed-client migration.
 Set `PLAY_PWA_TEST_API_URL` to the loopback address of a Play API test stack to include live games
 through its WebSocket and HTTP cache.
 Temporary builds live in the ignored `.pwa-test/` directory.
 
-For the first deployment of this update to an already installed copy, finish any game and wait
-for it to appear in History. Close all Dice Chess tabs and installed app windows, then reopen the
-app online. The browser activates the waiting worker when those older windows are gone.
+For the first upgrade of an installed copy, finish any game and wait for it to appear in History.
+Open or reload Dice Chess while online so the browser can download the new worker. Close all
+Dice Chess tabs and installed app windows once the download finishes, then reopen the app online.
+If the first online reopen still shows the previous version, give it time to download the update,
+then close every Dice Chess window and reopen once more. Closing the old windows lets a downloaded
+worker take over.
 
 Every push to `main` builds in GitHub Actions and Direct-Uploads `dist/` to Cloudflare Pages
 (`.github/workflows/deploy.yaml`) — so **never commit to `main`**. Building in Actions is what

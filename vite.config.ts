@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import adapter from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
@@ -16,6 +17,7 @@ import { THEME_COLORS } from './src/lib/appearance.ts';
 // the PROCESS environment, which is where deploy.yaml puts them; Vite loads a local .env into
 // import.meta.env rather than here, so a local build never uploads.
 const sentryEnabled = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.VITE_SENTRY_DSN);
+const buildVersion = randomUUID();
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -23,7 +25,7 @@ export default defineConfig({
 	// critical path (measured) for data this site does not act on yet — errors are what the
 	// integration is for. Deleting this line is all it takes to turn tracing back on, plus a
 	// `tracesSampleRate` in hooks.client.ts.
-	define: { __SENTRY_TRACING__: 'false' },
+	define: { __SENTRY_TRACING__: 'false', __PLAY_PWA_VERSION__: JSON.stringify(buildVersion) },
 	plugins: [
 		// Must be registered before sveltekit(). Everything it does is gated on `sentryEnabled`:
 		// without it the plugin adds no source-map generation and no upload step, so `npm run
@@ -77,7 +79,7 @@ export default defineConfig({
 				// lazy-load on its next navigation. Polling version.json lets SvelteKit spot the new
 				// deployment and turn that navigation into a full-page load instead of a broken dynamic
 				// import (src/lib/staleBundleRecovery.ts covers the non-navigation imports).
-				version: { pollInterval: 60_000 },
+				version: { name: buildVersion, pollInterval: 60_000 },
 			},
 			{
 				// Resolve the worker at the site root even when entering a nested SPA route.
@@ -86,9 +88,8 @@ export default defineConfig({
 				strategies: 'buildSW',
 				filename: 'sw.js',
 				injectRegister: false,
-				// The adapter writes this shell after worker generation. The Kit integration
-				// revisions its precache entry from version.json, rather than a missing file.
-				kit: { adapterFallback: 'index.html', spa: true },
+				// Use the same version for the document and its precached shell.
+				kit: { adapterFallback: 'index.html', spa: { fallbackRevision: async () => buildVersion } },
 				manifest: {
 					id: 'dicechess-play',
 					name: 'Dice Chess — Play',

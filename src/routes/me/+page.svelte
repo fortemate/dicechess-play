@@ -266,6 +266,9 @@
 					>
 						{m.profile_account_online_error()}
 					</p>
+					<Button class="self-start" onclick={() => void onlineStore.load()}>
+						{m.profile_account_online_retry()}
+					</Button>
 				{:else if !onlineStore.loaded}
 					<div class="h-24 animate-pulse rounded-xl bg-surface-hover"></div>
 				{:else if lobbyTotal === 0}

@@ -104,6 +104,7 @@
 	"profile_account_online_title": "Your online record",
 	"profile_account_online_off": "Online games need a play server, and this build has none configured.",
 	"profile_account_online_error": "Your online record is not available right now.",
+	"profile_account_online_retry": "Retry loading online record",
 	"profile_account_online_empty": "You have not played anyone online yet.",
 	"profile_account_online_find": "Find a game",
 	"profile_account_opponents": "Most played opponents",

@@ -1,3 +1,5 @@
+declare const __PLAY_PWA_VERSION__: string;
+
 /**
  * Follow the native waiting slot and controller lifecycle. The waiting worker
  * asks every tab to check local game/save holds and prepare before activation.
@@ -45,6 +47,28 @@ export function attachPwaUpdate(isHeld: () => boolean) {
 
 	function watchInstalling() {
 		registration?.installing?.addEventListener('statechange', advance);
+	}
+
+	function checkControllerVersion() {
+		const worker = workers.controller;
+		if (!worker) return;
+		const channel = new MessageChannel();
+		const timeout = window.setTimeout(() => channel.port1.close(), 1000);
+		channel.port1.onmessage = ({ data }) => {
+			window.clearTimeout(timeout);
+			channel.port1.close();
+			// An old shell can finish booting after the new worker has already claimed it.
+			if (
+				workers.controller === worker &&
+				typeof data === 'string' &&
+				data !== __PLAY_PWA_VERSION__
+			) {
+				reloadWorker = worker;
+				worker.addEventListener('statechange', advance);
+				advance();
+			}
+		};
+		worker.postMessage({ type: 'dc-pwa-version-v1' }, [channel.port2]);
 	}
 
 	workers.addEventListener('message', (event: MessageEvent) => {
@@ -100,6 +124,7 @@ export function attachPwaUpdate(isHeld: () => boolean) {
 			registration = current;
 			current.addEventListener('updatefound', watchInstalling);
 			watchInstalling();
+			checkControllerVersion();
 			advance();
 		})
 		.catch(() => {
