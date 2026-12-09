@@ -3,17 +3,17 @@ import { cleanup, render, waitFor } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 
 const worker = vi.hoisted(() => ({
-	handlers: {} as Record<string, () => void>,
-	activate: vi.fn(),
+	advance: vi.fn(),
 }));
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('$app/state', () => ({ page: { url: { pathname: '/practice' } } }));
+vi.mock('$app/navigation', () => ({ beforeNavigate: vi.fn() }));
+vi.mock('$app/state', () => ({
+	page: { url: { pathname: '/practice' } },
+	navigating: { to: null },
+}));
 vi.mock('virtual:pwa-info', () => ({ pwaInfo: null }));
-vi.mock('virtual:pwa-register/svelte', () => ({
-	useRegisterSW: (handlers: Record<string, () => void>) => {
-		worker.handlers = handlers;
-		return { updateServiceWorker: worker.activate };
-	},
+vi.mock('#lib/pwaUpdate.js', () => ({
+	attachPwaUpdate: () => ({ advance: worker.advance }),
 }));
 vi.mock('../components/GameShell.svelte', () => import('./live/[id]/ChildStub.test.svelte'));
 vi.mock('#lib/staleBundleRecovery.js', () => ({ attachStaleBundleRecovery: vi.fn() }));
@@ -31,13 +31,15 @@ import { saveLocalGame } from '../lib/localGamesDB';
 afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
-	worker.activate.mockReset();
+	vi.unstubAllEnvs();
+	worker.advance.mockReset();
 });
 
 describe('PWA activation and durable practice results', () => {
 	it.each(['resolve', 'reject'] as const)(
 		'waits for a resigned game write to %s, even after route cleanup',
 		async (settlement) => {
+			vi.stubEnv('DEV', false);
 			let resolve!: () => void;
 			let reject!: (error: Error) => void;
 			vi.mocked(saveLocalGame).mockReturnValueOnce(
@@ -59,15 +61,14 @@ describe('PWA activation and durable practice results', () => {
 			expect(chromeStore.pendingGameSaves).toBe(1);
 			// The route can release its own hold while its durable write is still in flight.
 			chromeStore.holdReload = false;
-			worker.handlers.onNeedRefresh();
 			await tick();
 			expect(chromeStore.reloadHeld).toBe(true);
-			expect(worker.activate).not.toHaveBeenCalled();
+			expect(worker.advance).not.toHaveBeenCalled();
 			store.endSession();
 			expect(chromeStore.reloadHeld).toBe(true);
 			if (settlement === 'resolve') resolve();
 			else reject(new Error('isolated IndexedDB failure'));
-			await waitFor(() => expect(worker.activate).toHaveBeenCalledOnce());
+			await waitFor(() => expect(worker.advance).toHaveBeenCalledOnce());
 			expect(chromeStore.pendingGameSaves).toBe(0);
 			expect(chromeStore.reloadHeld).toBe(false);
 		},

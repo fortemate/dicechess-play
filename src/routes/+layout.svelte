@@ -2,9 +2,10 @@
 	import '../app.css';
 	import type { Snippet } from 'svelte';
 	import { browser } from '$app/env';
-	import { page } from '$app/state';
+	import { beforeNavigate } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import { pwaInfo } from 'virtual:pwa-info';
-	import { useRegisterSW } from 'virtual:pwa-register/svelte';
+	import { attachPwaUpdate } from '#lib/pwaUpdate.js';
 	import { attachStaleBundleRecovery } from '#lib/staleBundleRecovery.js';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import { titleOf } from '#lib/shell/destinations.js';
@@ -15,16 +16,13 @@
 
 	// This layout also renders at build time when the static content pages (/rules,
 	// #254) are prerendered, so browser-only boot work is gated on `browser`.
-	// A new worker waits until the game releases holdReload. Explicit activation lets the
-	// plugin reload into that worker only when it is safe to leave the current game.
-	let reloadPending = $state(false);
-	let activationPending = $state(false);
-	let updateWorker: ((reloadPage?: boolean) => Promise<void>) | undefined;
+	let workerUpdate: ReturnType<typeof attachPwaUpdate>;
+	const reloadHeld = () => chromeStore.reloadHeld || navigating.to !== null;
 	if (browser) {
-		({ updateServiceWorker: updateWorker } = useRegisterSW({
-			onNeedRefresh: () => (activationPending = true),
-			onNeedReload: () => (reloadPending = true),
-		}));
+		if (!import.meta.env.DEV) workerUpdate = attachPwaUpdate(reloadHeld);
+		beforeNavigate((navigation) => {
+			if (navigation.type !== 'leave' && workerUpdate?.preparing) navigation.cancel();
+		});
 
 		// Tell app.html's boot watchdog (#223) that the module graph made it: from here on a
 		// failed import is a runtime matter for staleBundleRecovery, never a wedged boot.
@@ -37,12 +35,7 @@
 	}
 
 	$effect(() => {
-		if (chromeStore.reloadHeld) return;
-		if (reloadPending) window.location.reload();
-		else if (activationPending && updateWorker) {
-			activationPending = false;
-			void updateWorker(true);
-		}
+		if (workerUpdate && !reloadHeld()) workerUpdate.advance();
 	});
 </script>
 

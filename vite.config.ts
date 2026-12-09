@@ -83,8 +83,9 @@ export default defineConfig({
 				// Resolve the worker at the site root even when entering a nested SPA route.
 				base: '/',
 				scope: '/',
-				// Keep an update waiting until the layout can safely reload outside a game.
-				registerType: 'prompt',
+				strategies: 'buildSW',
+				filename: 'sw.js',
+				injectRegister: false,
 				// The adapter writes this shell after worker generation. The Kit integration
 				// revisions its precache entry from version.json, rather than a missing file.
 				kit: { adapterFallback: 'index.html', spa: true },
@@ -123,7 +124,8 @@ export default defineConfig({
 						},
 					],
 				},
-				generateSW: {
+				buildSW: {
+					swSrc: 'src/pwa-service-worker.ts',
 					globPatterns: ['**/*.{js,css,html,ico,png,svg,mp3,ogg,wasm}'],
 				},
 			},
