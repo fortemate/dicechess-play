@@ -8,7 +8,7 @@
 	// The page is laid out as cards in two columns: identity, codes and appearance on the left,
 	// the two records and the way to start over on the right. On a narrow screen they stack with
 	// the identity and the code first.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { localGamesStore } from '#lib/stores/localGamesStore.svelte.js';
 	import {
@@ -61,8 +61,8 @@
 	);
 
 	$effect(() => {
-		if (authStore.status === 'signed-in') void myOpponentsStore.load();
-		else if (authStore.status !== 'loading') void playerOpponentsStore.load();
+		const status = authStore.status;
+		if (status !== 'loading') untrack(() => void onlineStore.load());
 	});
 
 	// The claim set is only needed on this page, so it is fetched here rather than at boot. Guarded on
@@ -266,6 +266,9 @@
 					>
 						{m.profile_account_online_error()}
 					</p>
+					<Button class="self-start" onclick={() => void onlineStore.load()}>
+						{m.profile_account_online_retry()}
+					</Button>
 				{:else if !onlineStore.loaded}
 					<div class="h-24 animate-pulse rounded-xl bg-surface-hover"></div>
 				{:else if lobbyTotal === 0}

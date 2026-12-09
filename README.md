@@ -288,6 +288,7 @@ src/
 │   ├── stats/                 playerRecord (local W-D-L) · lobbyRecord (play-api opponents
 │   │                          aggregate + /me's "In the lobby" label/link helpers, head-to-head
 │   │                          lookup by ?vs=)
+│   ├── pwaUpdate.ts           waits for open app windows and game saves before a worker update
 │   ├── shell/                 destinations — the four destinations, and for every route the one it
 │   │                          belongs to and its default title (#264)
 │   │                          redirects — the old addresses and where each lands (#265)
@@ -376,10 +377,21 @@ are recorded by play-api itself, not from here.
 
 ## Deploy
 
-Run `npm run test:pwa` to build two production revisions and exercise service-worker registration,
-offline SPA navigation and a same-origin update that waits for an active practice game to finish.
-It uses Chromium with service workers enabled and a loopback static server, without API response
-interception. Temporary builds live in the ignored `.pwa-test/` directory.
+Run `npm run test:pwa` to build production revisions and exercise service-worker registration,
+offline SPA navigation and same-origin updates with real Chromium workers. The waiting worker
+asks each open app window to confirm its game and local saves have finished before taking control.
+It also keeps the previous precache available to windows opened during the handover.
+Set `PLAY_PWA_LEGACY_DIST` to an already built baseline to exercise the installed-client migration.
+Set `PLAY_PWA_TEST_API_URL` to the loopback address of a Play API test stack to include live games
+through its WebSocket and HTTP cache.
+Temporary builds live in the ignored `.pwa-test/` directory.
+
+For the first upgrade of an installed copy, finish any game and wait for it to appear in History.
+Open or reload Dice Chess while online so the browser can download the new worker. Close all
+Dice Chess tabs and installed app windows once the download finishes, then reopen the app online.
+If the first online reopen still shows the previous version, give it time to download the update,
+then close every Dice Chess window and reopen once more. Closing the old windows lets a downloaded
+worker take over.
 
 Every push to `main` builds in GitHub Actions and Direct-Uploads `dist/` to Cloudflare Pages
 (`.github/workflows/deploy.yaml`) — so **never commit to `main`**. Building in Actions is what

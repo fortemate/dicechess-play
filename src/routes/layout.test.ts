@@ -18,7 +18,6 @@ vi.mock('$app/paths', () => ({
 }));
 vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('virtual:pwa-info', () => ({ pwaInfo: null }));
-vi.mock('virtual:pwa-register/svelte', () => ({ useRegisterSW: vi.fn() }));
 const auth = vi.hoisted(() => ({
 	authStore: {
 		refresh: vi.fn(),

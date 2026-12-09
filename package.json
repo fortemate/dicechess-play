@@ -63,6 +63,7 @@
 		"@tsconfig/svelte": "^5.0.9",
 		"@types/node": "^26.6.6",
 		"@vite-pwa/sveltekit": "^2.0.4",
+		"@vite-pwa/workbox-swkit": "8.0.15",
 		"@vitest/coverage-v8": "^5.1.2",
 		"eslint": "^10.15.0",
 		"eslint-plugin-svelte": "^3.24.1",
