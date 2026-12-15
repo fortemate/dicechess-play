@@ -13,6 +13,18 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { JSDOM } from 'jsdom';
+
+// Svelte >= 5.60 compiles every component with a side-effect import of
+// `svelte/internal/init-operations`, which touches `window`, `document`, `Element`, `Node` and
+// `Text` while the module is being evaluated (earlier versions did this lazily on first mount).
+// The bundler places the engine in chunks shared with component code, so importing any of them
+// in bare Node evaluates the Svelte runtime and throws `ReferenceError: window is not defined`.
+// The browser always has these globals; give Node a real DOM before importing the chunks.
+const dom = new JSDOM('<!doctype html><html><body></body></html>');
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+for (const name of ['Element', 'Node', 'Text']) globalThis[name] = dom.window[name];
 
 const CHUNK_DIR = 'dist/_app/immutable/chunks';
 const START_DFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 PNB';
