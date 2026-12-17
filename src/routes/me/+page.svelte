@@ -106,6 +106,7 @@
 	function restore() {
 		if (setGuestId(restoreInput)) {
 			guestId = getGuestId();
+			authStore.notifyGuestIdentityChanged?.();
 			restoreInput = '';
 			toastStore.success(m.profile_toast_code_restored());
 			playerOpponentsStore.reset();
@@ -117,6 +118,7 @@
 
 	function reset() {
 		guestId = resetGuestId();
+		authStore.notifyGuestIdentityChanged?.();
 		confirmingReset = false;
 		toastStore.info(m.profile_toast_new_identity());
 		playerOpponentsStore.reset();
@@ -248,7 +250,9 @@
 				</form>
 			</Card>
 
-			<GuestLinkPanel />
+			{#key guestId}
+				<GuestLinkPanel />
+			{/key}
 
 			{#if !IS_PLAY_ORIGIN && HANDOFF_TARGET_ORIGIN && !HANDOFF_AUTO}
 				<Card as="section" padding="lg" aria-labelledby="account-move" class="flex flex-col gap-3">

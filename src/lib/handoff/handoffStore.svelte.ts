@@ -180,7 +180,9 @@ class GuestHandoffStore {
 	}
 
 	private refreshIdentityScopedStores(appliedIdentity: boolean): void {
-		if (!appliedIdentity || authStore.status === 'signed-in') return;
+		if (!appliedIdentity) return;
+		authStore.notifyGuestIdentityChanged();
+		if (authStore.status === 'signed-in') return;
 		playerOpponentsStore.reset();
 		void playerOpponentsStore.load();
 		if (playerGamesStore.loaded || playerGamesStore.loading) {

@@ -89,6 +89,11 @@ function createAuthStore() {
 	// the nav must not pay for a second request on every page load.
 	let guests = $state<string[]>([]);
 	let guestsLoaded = $state(false);
+	let guestVersion = $state(0);
+
+	function notifyGuestIdentityChanged(): void {
+		guestVersion++;
+	}
 
 	function adjustBalance(amount: number) {
 		user.balance = Math.max(0, user.balance + amount);
@@ -221,6 +226,7 @@ function createAuthStore() {
 		},
 		/** Whether this browser's own guest identity is already linked to the account. */
 		get currentGuestLinked() {
+			void guestVersion;
 			return guests.includes(getGuestUuid());
 		},
 		get initial() {
@@ -233,6 +239,7 @@ function createAuthStore() {
 		 * it stayed in localStorage, but wrong the moment accounts made `user:` mean something.
 		 */
 		get externalId() {
+			void guestVersion;
 			return account ? `user:${account.id}` : `guest:${getGuestUuid()}`;
 		},
 		// Guests are always "approved" — there is no approval gate on the public site.
@@ -249,6 +256,7 @@ function createAuthStore() {
 		rename,
 		loadGuests,
 		claimCurrentGuest,
+		notifyGuestIdentityChanged,
 		remove,
 	};
 }
