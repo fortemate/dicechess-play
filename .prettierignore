@@ -1,6 +1,8 @@
 package-lock.json
 dist/
 dist-laboratory/
+dist-storefront/
+.storefront-ssr/
 .pwa-test/
 .handoff-test/
 node_modules/

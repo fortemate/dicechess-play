@@ -1,5 +1,6 @@
 // Multi-origin static server for dual-origin Playwright hand-off tests (#298).
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
@@ -60,7 +61,8 @@ function startOriginServer(port, getDir, allowModeSwitch = false) {
 				res.writeHead(404).end();
 				return;
 			}
-			file = resolve(root, 'index.html');
+			file = resolve(root, 'redirect.html');
+			if (!existsSync(file)) file = resolve(root, 'index.html');
 			bytes = await readFile(file);
 		}
 

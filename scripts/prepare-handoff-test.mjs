@@ -9,16 +9,6 @@ mkdirSync(root);
 
 const builds = [
 	{
-		dir: 'old-auto',
-		env: {
-			VITE_SITE_ORIGIN: 'http://localhost:4178',
-			VITE_CANONICAL_ORIGIN: 'http://localhost:4178',
-			VITE_HANDOFF_TARGET_ORIGIN: 'http://play.localhost:4179',
-			VITE_HANDOFF_AUTO: 'true',
-			VITE_PLAY_API_URL: 'http://127.0.0.1:4181',
-		},
-	},
-	{
 		dir: 'old-manual',
 		env: {
 			VITE_SITE_ORIGIN: 'http://localhost:4178',
@@ -47,6 +37,29 @@ const builds = [
 		},
 	},
 ];
+
+console.log('Building .handoff-test/old-auto (lightweight storefront)...');
+const storefrontEnv = {
+	...process.env,
+	VITE_PLAY_API_URL: '',
+	SENTRY_AUTH_TOKEN: '',
+	VITE_SENTRY_DSN: '',
+	VITE_SITE_ORIGIN: 'http://localhost:4178',
+	VITE_CANONICAL_ORIGIN: 'http://localhost:4178',
+	VITE_HANDOFF_TARGET_ORIGIN: 'http://play.localhost:4179',
+	VITE_HANDOFF_AUTO: 'true',
+};
+const sfBuild = spawnSync(process.execPath, ['scripts/build-storefront.mjs'], {
+	stdio: 'inherit',
+	env: storefrontEnv,
+});
+if (sfBuild.status !== 0) process.exit(sfBuild.status ?? 1);
+const sfVerify = spawnSync(process.execPath, ['scripts/verify-storefront-bundle.mjs'], {
+	stdio: 'inherit',
+	env: storefrontEnv,
+});
+if (sfVerify.status !== 0) process.exit(sfVerify.status ?? 1);
+cpSync('dist-storefront', resolve(root, 'old-auto'), { recursive: true });
 
 for (const build of builds) {
 	console.log(`Building .handoff-test/${build.dir}...`);

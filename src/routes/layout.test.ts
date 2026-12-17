@@ -32,6 +32,20 @@ const auth = vi.hoisted(() => ({
 vi.mock('#lib/authStore.svelte.js', () => auth);
 vi.mock('#lib/live/liveApi.js', () => ({ isLiveEnabled: () => false }));
 
+const seoMock = vi.hoisted(() => ({
+	IS_PLAY_ORIGIN: false,
+	CANONICAL_ORIGIN: 'https://fortemate.com',
+}));
+vi.mock('#lib/rules/seo.js', async (orig) => ({
+	...(await orig<typeof import('#lib/rules/seo.js')>()),
+	get IS_PLAY_ORIGIN() {
+		return seoMock.IS_PLAY_ORIGIN;
+	},
+	get CANONICAL_ORIGIN() {
+		return seoMock.CANONICAL_ORIGIN;
+	},
+}));
+
 import Layout from './+layout.svelte';
 
 const content = createRawSnippet(() => ({ render: () => '<div>Content</div>' }));
@@ -51,6 +65,7 @@ const SHELL_ROUTES = Object.entries(ROUTES).filter(([route]) => route !== '/');
 
 describe('+layout.svelte', () => {
 	beforeEach(() => {
+		seoMock.IS_PLAY_ORIGIN = false;
 		auth.authStore.status = 'signed-out';
 		auth.authStore.canSignIn = true;
 		auth.authStore.nickname = null;
@@ -180,5 +195,24 @@ describe('+layout.svelte', () => {
 		expect(text('a[href="https://github.com/fortemate/dicechess-engine"]')).toBe(
 			'Dice Chess engine',
 		);
+	});
+
+	it('points Rules, How to play, Open source licenses, and Fire TV app to fortemate.com on play.fortemate.com', () => {
+		seoMock.IS_PLAY_ORIGIN = true;
+		const { container, getAllByRole } = show('/play');
+		for (const nav of getAllByRole('navigation', { name: 'Main' })) {
+			const rulesLink = within(nav).getByRole('link', { name: 'Rules' });
+			expect(rulesLink.getAttribute('href')).toBe('https://fortemate.com/rules');
+		}
+		const footer = container.querySelector('footer')!;
+		expect(footer.querySelector('a[href="https://fortemate.com/"]')?.textContent?.trim()).toBe(
+			'Fire TV app',
+		);
+		expect(footer.querySelector('a[href="https://fortemate.com/rules"]')?.textContent?.trim()).toBe(
+			'How to play',
+		);
+		expect(
+			footer.querySelector('a[href="https://fortemate.com/licenses"]')?.textContent?.trim(),
+		).toBe('Open source licenses');
 	});
 });

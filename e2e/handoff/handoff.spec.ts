@@ -553,4 +553,67 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 		expect(parsedWs.searchParams.get('token')).toBe('tok-seat-42');
 		expect(parsedWs.searchParams.get('guest')).toBe('019c8e2a-7b30-7000-8000-00000000000a');
 	});
+
+	test('Storefront serves zero game/engine chunks and supports two-way navigation with play.fortemate.com', async ({
+		page,
+	}) => {
+		const loadedJs: Array<{ url: string; body: string }> = [];
+		const recordJs = async (res: import('@playwright/test').Response) => {
+			if (!res.url().startsWith(OLD_AUTO) || !res.url().endsWith('.js')) return;
+			try {
+				loadedJs.push({ url: res.url(), body: await res.text() });
+			} catch {
+				// Ignore aborted prefetch/navigation responses.
+			}
+		};
+		page.on('response', recordJs);
+
+		for (const stayedRoute of ['/', '/rules', '/licenses']) {
+			await page.goto(`${OLD_AUTO}${stayedRoute}`, { waitUntil: 'load' });
+			expect(page.url()).toBe(`${OLD_AUTO}${stayedRoute}`);
+		}
+		page.off('response', recordJs);
+
+		expect(loadedJs.length).toBeGreaterThan(0);
+		for (const forbidden of [
+			'getLegalUciMoves',
+			'getLegalTurnTree',
+			'applyMove',
+			'cg-wrap',
+			'playWithBotStore',
+			'liveGameStore',
+		]) {
+			expect(loadedJs.some((entry) => entry.body.includes(forbidden))).toBe(false);
+		}
+
+		// Two-way links: storefront / -> Play -> storefront /
+		await page.goto(`${OLD_AUTO}/`, { waitUntil: 'load' });
+		await page.getByRole('link', { name: 'Play in browser' }).click();
+		await expect(page).toHaveURL(`${NEW_PLAY}/play`);
+
+		const mainNav = page.getByRole('navigation', { name: 'Main' }).first();
+		await expect(mainNav.getByRole('link', { name: 'Rules' })).toHaveAttribute(
+			'href',
+			`${OLD_AUTO}/rules`,
+		);
+		const footer = page.getByRole('contentinfo', { name: 'About the site' });
+		await expect(footer.getByRole('link', { name: 'How to play' })).toHaveAttribute(
+			'href',
+			`${OLD_AUTO}/rules`,
+		);
+		await expect(footer.getByRole('link', { name: 'Open source licenses' })).toHaveAttribute(
+			'href',
+			`${OLD_AUTO}/licenses`,
+		);
+		await expect(footer.getByRole('link', { name: 'Fire TV app' })).toHaveAttribute(
+			'href',
+			`${OLD_AUTO}/`,
+		);
+
+		await footer.getByRole('link', { name: 'Fire TV app' }).click();
+		await expect(page).toHaveURL(`${OLD_AUTO}/`);
+		await expect(
+			page.getByRole('heading', { name: 'Dice Chess for Fire TV', level: 1 }),
+		).toBeVisible();
+	});
 });

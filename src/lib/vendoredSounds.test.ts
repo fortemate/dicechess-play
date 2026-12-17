@@ -77,7 +77,10 @@ describe('vendored sounds', () => {
 	});
 
 	it('are credited on /licenses, as each pack asks', () => {
-		const page = readFileSync(path.join(process.cwd(), 'src/routes/licenses/+page.svelte'), 'utf8');
+		const page = readFileSync(
+			path.join(process.cwd(), 'src/components/LicensesPage.svelte'),
+			'utf8',
+		);
 		for (const [pack, { attribution }] of Object.entries(lock.packs)) {
 			// "Sounds by JDSherbert – https://jdsherbert.itch.io": the words and the link, which the
 			// page sets apart.

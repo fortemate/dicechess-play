@@ -82,6 +82,8 @@ out
 .nuxt
 dist
 dist-laboratory/
+dist-storefront/
+.storefront-ssr/
 .output
 
 # Gatsby files

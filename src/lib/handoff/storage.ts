@@ -1,12 +1,7 @@
 /**
  * Storage snapshot collection, conflict classification, and non-clobbering idempotent merge (#298).
  */
-import {
-	getAllLocalGames,
-	getDB,
-	stampPendingGuestId,
-	type LocalGameRecord,
-} from '#lib/localGamesDB.js';
+import { getDB, stampPendingGuestId, type LocalGameRecord } from '#lib/localGamesDB.js';
 import { peekGuestId, setGuestId } from '#lib/ingest/guestIdentity.js';
 import { flushOutbox } from '#lib/ingest/outbox.js';
 import { isLiveEnabled } from '#lib/live/liveApi.js';
@@ -16,17 +11,11 @@ import { botStatsStore } from '#lib/botStatsStore.svelte.js';
 import { preferencesStore } from '#lib/preferencesStore.svelte.js';
 import { localGamesStore } from '#lib/stores/localGamesStore.svelte.js';
 import { themeStore } from '#lib/stores/themeStore.svelte.js';
+import { collectGuestSnapshot, readFollowIntentPins, readLocalStorageMap } from './collect.js';
 import { isAllowedHandoffSource } from './config.js';
-import {
-	HANDOFF_MAX_ONBOARDED,
-	HANDOFF_MAX_VALUE_CHARS,
-	HANDOFF_ONBOARDED_PREFIX,
-	HANDOFF_PREF_KEYS,
-	retargetInviteUrl,
-	type FriendInviteRecord,
-	type GuestHandoffPayload,
-	type GuestHandoffSnapshot,
-} from './payload.js';
+import { retargetInviteUrl, type FriendInviteRecord, type GuestHandoffPayload } from './payload.js';
+
+export { collectGuestSnapshot };
 
 export interface TargetStateSummary {
 	guestId: string | null;
@@ -60,98 +49,14 @@ export type ApplyHandoffResult =
 			reason: 'identity-write-failed' | 'games-write-failed';
 	  };
 
-function readLocalStorageMap(): Record<string, string> {
-	if (typeof localStorage === 'undefined') return {};
-	const map: Record<string, string> = {};
-	try {
-		for (const key of HANDOFF_PREF_KEYS) {
-			const val = localStorage.getItem(key);
-			if (val !== null && val.length <= HANDOFF_MAX_VALUE_CHARS) {
-				map[key] = val;
-			}
-		}
-		let onboardedCount = 0;
-		for (let i = 0; i < localStorage.length; i++) {
-			if (onboardedCount >= HANDOFF_MAX_ONBOARDED) break;
-			const key = localStorage.key(i);
-			if (!key?.startsWith(HANDOFF_ONBOARDED_PREFIX)) continue;
-			const val = localStorage.getItem(key);
-			if (val !== null && val.length <= HANDOFF_MAX_VALUE_CHARS) {
-				map[key] = val;
-				onboardedCount++;
-			}
-		}
-	} catch {
-		// Blocked storage: carry what we can read cleanly.
-	}
-	return map;
-}
-
-function readFollowIntentPins(): string[] {
-	if (typeof sessionStorage === 'undefined') return [];
-	try {
-		const raw = sessionStorage.getItem(FOLLOW_INTENT_KEY);
-		if (!raw) return [];
-		const parsed: unknown = JSON.parse(raw);
-		if (!Array.isArray(parsed)) return [];
-		return parsed
-			.filter((id): id is string => typeof id === 'string' && id.length > 0)
-			.slice(0, MAX_PINNED);
-	} catch {
-		return [];
-	}
-}
-
-function readFriendInvite(sourceOrigin: string, targetOrigin: string): FriendInviteRecord | null {
-	if (typeof sessionStorage === 'undefined') return null;
-	try {
-		const raw = sessionStorage.getItem(FRIEND_INVITE_STORAGE_KEY);
-		if (!raw) return null;
-		const parsed: unknown = JSON.parse(raw);
-		if (typeof parsed !== 'object' || parsed === null) return null;
-		const { gameId, url } = parsed as Record<string, unknown>;
-		if (typeof gameId !== 'string' || typeof url !== 'string') return null;
-		const retargeted = retargetInviteUrl(url, sourceOrigin, targetOrigin);
-		return retargeted ? { gameId, url: retargeted } : null;
-	} catch {
-		return null;
-	}
-}
-
-async function readLocalGamesForSnapshot(): Promise<LocalGameRecord[]> {
-	if (typeof indexedDB === 'undefined') return [];
-	try {
-		return await getAllLocalGames();
-	} catch {
-		return getAllLocalGames();
-	}
-}
-
 async function readLocalGamesForInspect(): Promise<LocalGameRecord[]> {
 	if (typeof indexedDB === 'undefined') return [];
 	try {
+		const { getAllLocalGames } = await import('#lib/localGamesDB.js');
 		return await getAllLocalGames();
 	} catch {
 		return [];
 	}
-}
-
-/** Collects persisted guest identity, settings, IndexedDB games, and tab session state without minting a guest id. */
-export async function collectGuestSnapshot(
-	sourceOrigin: string,
-	targetOrigin: string,
-	now: number = Date.now(),
-): Promise<GuestHandoffSnapshot> {
-	const localGames = await readLocalGamesForSnapshot();
-	return {
-		sourceOrigin: new URL(sourceOrigin).origin,
-		issuedAt: now,
-		guestId: peekGuestId(),
-		localStorage: readLocalStorageMap(),
-		localGames,
-		followIntent: readFollowIntentPins(),
-		friendInvite: readFriendInvite(sourceOrigin, targetOrigin),
-	};
 }
 
 /** Inspects whether the target origin already holds a guest identity, preferences, or local games. */
