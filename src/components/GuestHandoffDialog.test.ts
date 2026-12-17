@@ -42,6 +42,7 @@ describe('GuestHandoffDialog', () => {
 
 		expect(getByRole('dialog')).toBeTruthy();
 		expect(getByRole('heading', { level: 2 }).textContent).toContain('Switch guest profile');
+		expect(getByRole('dialog').textContent).toContain('0 local games');
 
 		await fireEvent.click(getByRole('button', { name: /Keep current profile/i }));
 		expect(onresolve).toHaveBeenCalledWith('keep-target-merge-games');

@@ -71,7 +71,7 @@
 
 	const body = $derived.by(() => {
 		if (!conflict) return '';
-		const incomingGames = conflict.payload.totalLocalGames;
+		const incomingGames = conflict.payload.localGames.length;
 		const targetGames = conflict.targetState.localGameCount;
 		if (conflict.reason === 'different-identity') {
 			return m.handoff_dialog_body_different({ incomingGames, targetGames });

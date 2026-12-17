@@ -89,16 +89,19 @@ For the opt-in isolated service and browser qualification, see the [laboratory a
 
 ## Configuration
 
-| Variable                  | When            | Effect                                                                                                       |
-| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------ |
-| `NODE_AUTH_TOKEN`         | install         | GitHub PAT with `read:packages`, for the `@fortemate` scope                                                  |
-| `VITE_PLAY_API_URL`       | build (client)  | Base URL of play-api. Empty = the `/live` routes are disabled AND recording is off (games stay in IndexedDB) |
-| `VITE_LAB_API_URL`        | lab build       | Required explicit HTTP(S) origin for the isolated laboratory app; no main API or route fallback              |
-| `VITE_SENTRY_DSN`         | build (client)  | Sentry DSN for the `dicechess-play` project. Empty = the SDK is disabled and adds nothing to the bundle      |
-| `VITE_SENTRY_ENVIRONMENT` | build (client)  | Sentry environment tag: `production` on `main`, `preview` on a PR deployment                                 |
-| `SENTRY_AUTH_TOKEN`       | build (CI only) | Uploads source maps so stack traces are readable. Absent = the build skips the upload and ships no maps      |
-| `VITE_SITE_ORIGIN`        | build           | Build-time origin (`https://fortemate.com` by default; `https://play.fortemate.com` on the play target)      |
-| `VITE_CANONICAL_ORIGIN`   | build           | Optional canonical override for prerendered `/rules` and `/licenses` (defaults to `VITE_SITE_ORIGIN`)        |
+| Variable                     | When            | Effect                                                                                                                       |
+| ---------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_AUTH_TOKEN`            | install         | GitHub PAT with `read:packages`, for the `@fortemate` scope                                                                  |
+| `VITE_PLAY_API_URL`          | build (client)  | Base URL of play-api. Empty = the `/live` routes are disabled AND recording is off (games stay in IndexedDB)                 |
+| `VITE_LAB_API_URL`           | lab build       | Required explicit HTTP(S) origin for the isolated laboratory app; no main API or route fallback                              |
+| `VITE_SENTRY_DSN`            | build (client)  | Sentry DSN for the `dicechess-play` project. Empty = the SDK is disabled and adds nothing to the bundle                      |
+| `VITE_SENTRY_ENVIRONMENT`    | build (client)  | Sentry environment tag: `production` on `main`, `preview` on a PR deployment                                                 |
+| `SENTRY_AUTH_TOKEN`          | build (CI only) | Uploads source maps so stack traces are readable. Absent = the build skips the upload and ships no maps                      |
+| `VITE_SITE_ORIGIN`           | build           | Build-time origin (`https://fortemate.com` by default; `https://play.fortemate.com` on the play target)                      |
+| `VITE_CANONICAL_ORIGIN`      | build           | Optional canonical override for prerendered `/rules` and `/licenses` (defaults to `VITE_SITE_ORIGIN`)                        |
+| `VITE_HANDOFF_TARGET_ORIGIN` | build           | Optional destination origin for cross-origin guest hand-off (defaults to `https://play.fortemate.com` on the default origin) |
+| `VITE_HANDOFF_SOURCE_ORIGIN` | build           | Comma-separated allowed source origins for incoming guest hand-off (defaults to `https://fortemate.com` on `play.*`)         |
+| `VITE_HANDOFF_AUTO`          | build           | Set `'true'` to enable automatic cross-origin hand-off on app routes and standalone `/` (#298, #299)                         |
 
 `VITE_*` values are **baked into the bundle at build time** — the site is Direct-Uploaded to
 Cloudflare Pages, so Pages dashboard variables never reach `vite build`. Changing one means
@@ -201,6 +204,8 @@ src/
 │   │                          with server countdown, consent lifecycle, and successor join (#105)
 │   ├── SpectatorFollowPanel   what a seatless viewer sees while the pair decides on a rematch:
 │   │                          follow state, "stay on this game", and the way back (#106)
+│   ├── GuestHandoffDialog · GuestHandoffNotice — conflict choice modal and omission banner for
+│   │                          cross-origin guest hand-off (#298)
 │   └── RatingDeltaLine        a finished rated game's rating change on both end-of-game surfaces —
 │                              says "updating…" while play-api's batch has not applied it yet
 ├── lib/
@@ -226,6 +231,8 @@ src/
 │   │                          one list; which are "Ready now"; filters; the bot of a link (#257)
 │   ├── rules/                 seo.ts — shared origins for the prerendered rules page's absolute
 │   │                          canonical/OG URLs (#254); sitemap.xml/app.html hardcode the same
+│   ├── handoff/               cross-origin guest hand-off (#298): config, payload packing/validation,
+│   │                          storage snapshot/idempotent merge, and handoffStore.svelte.ts
 │   ├── live/                  live-play client: liveGameStore, liveClient (WS + reconnect),
 │   │                          gameRulesLabel — variant labels shared by live and replay,
 │   │                          watching — what a spectator is told and offered (#263),

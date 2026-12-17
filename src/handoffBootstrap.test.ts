@@ -84,4 +84,22 @@ describe('handoff bootstrap (inline in app.html)', () => {
 		expect(fakeWindow.__dcPendingHandoff?.token).toBe('v1u.abc');
 		expect(replaceState).toHaveBeenCalledWith({ idx: 1 }, '', '/play');
 	});
+
+	it('strips duplicate and empty dc-handoff components while keeping only the first token', () => {
+		const dup = runBootstrap({
+			pathname: '/play',
+			search: '',
+			hash: '#dc-handoff=&dc-handoff=v1u.FIRST&dc-handoff=v1u.SECOND&section=2',
+		});
+		expect(dup.fakeWindow.__dcPendingHandoff?.token).toBe('v1u.FIRST');
+		expect(dup.replaceState).toHaveBeenCalledWith({ idx: 1 }, '', '/play#section=2');
+
+		const emptyOnly = runBootstrap({
+			pathname: '/play',
+			search: '',
+			hash: '#dc-handoff=',
+		});
+		expect(emptyOnly.fakeWindow.__dcPendingHandoff).toBeUndefined();
+		expect(emptyOnly.replaceState).toHaveBeenCalledWith({ idx: 1 }, '', '/play');
+	});
 });

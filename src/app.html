@@ -77,28 +77,33 @@
 				function parseHandoff(hash) {
 					var prefix = 'dc-handoff=';
 					var token = null;
+					var found = false;
 					var kept = [];
 					for (var part of (hash.charAt(0) === '#' ? hash.slice(1) : hash).split('&')) {
 						if (!part) continue;
-						if (token === null && part.indexOf(prefix) === 0) {
-							token = part.slice(prefix.length);
+						if (part.indexOf(prefix) === 0) {
+							found = true;
+							var val = part.slice(prefix.length);
+							if (token === null && val) token = val;
 						} else {
 							kept.push(part);
 						}
 					}
-					return token
+					return found
 						? { token: token, cleanHash: kept.length > 0 ? '#' + kept.join('&') : '' }
 						: null;
 				}
 				try {
 					var hash = w.location && w.location.hash;
-					if (!hash || hash.length < 13) return;
+					if (!hash || hash.length < 2) return;
 					var parsed = parseHandoff(hash);
 					if (!parsed) return;
-					w.__dcPendingHandoff = {
-						token: parsed.token,
-						referrer: (w.document && w.document.referrer) || '',
-					};
+					if (parsed.token) {
+						w.__dcPendingHandoff = {
+							token: parsed.token,
+							referrer: (w.document && w.document.referrer) || '',
+						};
+					}
 					if (w.history && w.history.replaceState) {
 						w.history.replaceState(
 							w.history.state,

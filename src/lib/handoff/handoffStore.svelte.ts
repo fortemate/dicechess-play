@@ -137,6 +137,15 @@ class GuestHandoffStore {
 			previousTargetGuestId: initialGuestId,
 			targetOrigin: window.location.origin,
 		});
+		if (!result.ok) {
+			this.pendingConflict = {
+				payload: decoded.payload,
+				reason: 'existing-data',
+				targetState,
+			};
+			toastStore.error(m.handoff_toast_failed());
+			return;
+		}
 		this.recordOmissionNotice(
 			result.totalLocalGames,
 			result.omittedLocalGames,
@@ -155,27 +164,28 @@ class GuestHandoffStore {
 			return;
 		}
 
-		try {
-			const result = await applyGuestHandoff(conflict.payload, decision, {
-				preserveExistingPrefs: false,
-				previousTargetGuestId: conflict.targetState.guestId,
-				targetOrigin: window.location.origin,
-			});
-			this.recordOmissionNotice(
-				result.totalLocalGames,
-				result.omittedLocalGames,
-				result.omittedPendingGames,
-			);
-			this.refreshIdentityScopedStores(result.appliedIdentity);
-			this.appliedVersion++;
+		const result = await applyGuestHandoff(conflict.payload, decision, {
+			preserveExistingPrefs: false,
+			previousTargetGuestId: conflict.targetState.guestId,
+			targetOrigin: window.location.origin,
+		});
+		if (!result.ok) {
+			toastStore.error(m.handoff_toast_failed());
+			return;
+		}
+		this.pendingConflict = null;
+		this.recordOmissionNotice(
+			result.totalLocalGames,
+			result.omittedLocalGames,
+			result.omittedPendingGames,
+		);
+		this.refreshIdentityScopedStores(result.appliedIdentity);
+		this.appliedVersion++;
 
-			if (decision === 'use-incoming') {
-				toastStore.success(m.handoff_toast_switched());
-			} else {
-				toastStore.success(m.handoff_toast_merged_games({ count: result.importedGames }));
-			}
-		} finally {
-			this.pendingConflict = null;
+		if (decision === 'use-incoming') {
+			toastStore.success(m.handoff_toast_switched());
+		} else {
+			toastStore.success(m.handoff_toast_merged_games({ count: result.importedGames }));
 		}
 	}
 
@@ -205,15 +215,24 @@ class GuestHandoffStore {
 		this.notice = null;
 	}
 
-	async startHandoff(pathOverride?: string): Promise<void> {
+	async startHandoff(options?: {
+		pathOverride?: string;
+		cancelIfHeld?: () => boolean;
+	}): Promise<void> {
 		if (!browser || typeof window === 'undefined' || this.transferring || !HANDOFF_TARGET_ORIGIN) {
 			return;
 		}
+		const pathOverride = options?.pathOverride;
+		const cancelIfHeld = options?.cancelIfHeld;
 		this.transferring = true;
 		try {
 			const sourceOrigin = window.location.origin || SITE_ORIGIN;
 			const snapshot = await collectGuestSnapshot(sourceOrigin, HANDOFF_TARGET_ORIGIN);
 			const { token } = await packHandoffPayload(snapshot);
+			if (cancelIfHeld?.()) {
+				this.transferring = false;
+				return;
+			}
 			const nextUrl = buildHandoffUrl(
 				HANDOFF_TARGET_ORIGIN,
 				window.location.href,
@@ -223,7 +242,11 @@ class GuestHandoffStore {
 			window.location.assign(nextUrl);
 		} catch {
 			this.transferring = false;
-			if (HANDOFF_TARGET_ORIGIN) {
+			if (!cancelIfHeld) {
+				toastStore.error(m.handoff_toast_collect_failed());
+				return;
+			}
+			if (!cancelIfHeld() && HANDOFF_TARGET_ORIGIN) {
 				const fallback = buildHandoffUrl(
 					HANDOFF_TARGET_ORIGIN,
 					window.location.href,

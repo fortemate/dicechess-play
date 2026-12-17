@@ -72,6 +72,8 @@
 	"handoff_notice_dismiss": "Dismiss",
 	"handoff_toast_switched": "Profile from fortemate.com applied and local games merged.",
 	"handoff_toast_merged_games": "{count} missing local games added to your current profile.",
+	"handoff_toast_failed": "Could not save the transferred profile in browser storage. Please try again.",
+	"handoff_toast_collect_failed": "Could not read your local games from browser storage. Refresh and try again.",
 	"handoff_me_eyebrow": "Move to the new address",
 	"handoff_me_title": "Continue on play.fortemate.com",
 	"handoff_me_body": "Carry your guest ID, appearance, preferences, and local game history over to play.fortemate.com in one step.",

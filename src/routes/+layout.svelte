@@ -52,7 +52,10 @@
 		const pathname = page.url.pathname;
 		const standalone = window.matchMedia('(display-mode: standalone)').matches;
 		if (!isAutoHandoffPath(pathname, standalone)) return;
-		void guestHandoffStore.startHandoff(pathname === '/' ? '/play' : undefined);
+		void guestHandoffStore.startHandoff({
+			pathOverride: pathname === '/' ? '/play' : undefined,
+			cancelIfHeld: () => chromeStore.reloadHeld,
+		});
 	});
 </script>
 

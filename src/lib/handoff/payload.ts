@@ -302,6 +302,30 @@ function sanitizeLocalStorageMap(raw: unknown): Record<string, string> | null {
 	return clean;
 }
 
+function isTurnMoveLike(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const move = value as Record<string, unknown>;
+	return (
+		typeof move.uci === 'string' &&
+		typeof move.piece === 'string' &&
+		typeof move.is_capture === 'boolean'
+	);
+}
+
+function isTurnHistoryEntryLike(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const turn = value as Record<string, unknown>;
+	return (
+		typeof turn.turn_number === 'number' &&
+		Number.isFinite(turn.turn_number) &&
+		(turn.active_color === 'WHITE' || turn.active_color === 'BLACK') &&
+		typeof turn.start_dfen === 'string' &&
+		typeof turn.end_dfen === 'string' &&
+		Array.isArray(turn.moves) &&
+		turn.moves.every(isTurnMoveLike)
+	);
+}
+
 function isLocalGameRecordLike(value: unknown): value is LocalGameRecord {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 	const record = value as Record<string, unknown>;
@@ -316,7 +340,8 @@ function isLocalGameRecordLike(value: unknown): value is LocalGameRecord {
 		(record.sync_status === 'pending' ||
 			record.sync_status === 'synced' ||
 			record.sync_status === 'quarantined') &&
-		Array.isArray(record.moves_history)
+		Array.isArray(record.moves_history) &&
+		record.moves_history.every(isTurnHistoryEntryLike)
 	);
 }
 

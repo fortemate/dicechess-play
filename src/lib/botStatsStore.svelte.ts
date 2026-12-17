@@ -23,6 +23,39 @@ export interface BotStats {
 	draws: number;
 }
 
+function isValidStatEntry(value: unknown): value is BotStats {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const entry = value as Record<string, unknown>;
+	return (
+		typeof entry.wins === 'number' &&
+		Number.isFinite(entry.wins) &&
+		entry.wins >= 0 &&
+		typeof entry.losses === 'number' &&
+		Number.isFinite(entry.losses) &&
+		entry.losses >= 0 &&
+		typeof entry.draws === 'number' &&
+		Number.isFinite(entry.draws) &&
+		entry.draws >= 0
+	);
+}
+
+function parseStoredBotStats(raw: string | null): Record<string, BotStats> {
+	if (!raw) return {};
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+		const clean: Record<string, BotStats> = {};
+		for (const [algo, entry] of Object.entries(parsed)) {
+			if (isValidStatEntry(entry)) {
+				clean[algo] = { wins: entry.wins, losses: entry.losses, draws: entry.draws };
+			}
+		}
+		return clean;
+	} catch {
+		return {};
+	}
+}
+
 class BotStatsStore {
 	stats = $state<Record<string, BotStats>>({});
 
@@ -31,16 +64,7 @@ class BotStatsStore {
 	}
 
 	reload() {
-		const stored = getStoredValue('botStats');
-		if (!stored) {
-			this.stats = {};
-			return;
-		}
-		try {
-			this.stats = JSON.parse(stored);
-		} catch {
-			this.stats = {};
-		}
+		this.stats = parseStoredBotStats(getStoredValue('botStats'));
 	}
 
 	recordResult(algorithm: string, result: 'win' | 'loss' | 'draw') {

@@ -45,14 +45,20 @@ export type HandoffClassification =
 
 export type ConflictDecision = 'use-incoming' | 'keep-target-merge-games' | 'dismiss';
 
-export interface ApplyHandoffResult {
-	appliedIdentity: boolean;
-	importedGames: number;
-	importedPendingGames: number;
-	totalLocalGames: number;
-	omittedLocalGames: number;
-	omittedPendingGames: number;
-}
+export type ApplyHandoffResult =
+	| {
+			ok: true;
+			appliedIdentity: boolean;
+			importedGames: number;
+			importedPendingGames: number;
+			totalLocalGames: number;
+			omittedLocalGames: number;
+			omittedPendingGames: number;
+	  }
+	| {
+			ok: false;
+			reason: 'identity-write-failed' | 'games-write-failed';
+	  };
 
 function readLocalStorageMap(): Record<string, string> {
 	if (typeof localStorage === 'undefined') return {};
@@ -112,7 +118,16 @@ function readFriendInvite(sourceOrigin: string, targetOrigin: string): FriendInv
 	}
 }
 
-async function safeGetAllLocalGames(): Promise<LocalGameRecord[]> {
+async function readLocalGamesForSnapshot(): Promise<LocalGameRecord[]> {
+	if (typeof indexedDB === 'undefined') return [];
+	try {
+		return await getAllLocalGames();
+	} catch {
+		return getAllLocalGames();
+	}
+}
+
+async function readLocalGamesForInspect(): Promise<LocalGameRecord[]> {
 	if (typeof indexedDB === 'undefined') return [];
 	try {
 		return await getAllLocalGames();
@@ -127,7 +142,7 @@ export async function collectGuestSnapshot(
 	targetOrigin: string,
 	now: number = Date.now(),
 ): Promise<GuestHandoffSnapshot> {
-	const localGames = await safeGetAllLocalGames();
+	const localGames = await readLocalGamesForSnapshot();
 	return {
 		sourceOrigin: new URL(sourceOrigin).origin,
 		issuedAt: now,
@@ -145,7 +160,7 @@ export async function inspectTargetState(
 ): Promise<TargetStateSummary> {
 	const guestId = snapshotGuestId !== undefined ? snapshotGuestId : peekGuestId();
 	const prefs = readLocalStorageMap();
-	const games = await safeGetAllLocalGames();
+	const games = await readLocalGamesForInspect();
 	return {
 		guestId,
 		hasPrefs: Object.keys(prefs).length > 0,
@@ -260,9 +275,9 @@ function mergeFriendInvite(
 async function mergeLocalGames(
 	games: readonly LocalGameRecord[],
 	incomingGuestId: string | null,
-): Promise<{ importedGames: number; importedPendingGames: number }> {
+): Promise<{ ok: boolean; importedGames: number; importedPendingGames: number }> {
 	if (games.length === 0 || typeof indexedDB === 'undefined') {
-		return { importedGames: 0, importedPendingGames: 0 };
+		return { ok: true, importedGames: 0, importedPendingGames: 0 };
 	}
 	try {
 		const db = await getDB();
@@ -281,9 +296,9 @@ async function mergeLocalGames(
 			if (plainRecord.sync_status === 'pending') importedPendingGames++;
 		}
 		await tx.done;
-		return { importedGames, importedPendingGames };
+		return { ok: true, importedGames, importedPendingGames };
 	} catch {
-		return { importedGames: 0, importedPendingGames: 0 };
+		return { ok: false, importedGames: 0, importedPendingGames: 0 };
 	}
 }
 
@@ -299,6 +314,7 @@ export async function applyGuestHandoff(
 ): Promise<ApplyHandoffResult> {
 	if (decision === 'dismiss') {
 		return {
+			ok: true,
 			appliedIdentity: false,
 			importedGames: 0,
 			importedPendingGames: 0,
@@ -319,11 +335,14 @@ export async function applyGuestHandoff(
 			try {
 				await stampPendingGuestId(options.previousTargetGuestId);
 			} catch {
-				// Ignore storage errors so identity switch still completes.
+				// Ignore storage errors so identity switch can still proceed safely.
 			}
 		}
 		if (payload.guestId) {
-			appliedIdentity = setGuestId(payload.guestId);
+			if (!setGuestId(payload.guestId)) {
+				return { ok: false, reason: 'identity-write-failed' };
+			}
+			appliedIdentity = true;
 		}
 		mergeLocalStoragePrefs(payload.localStorage, options.preserveExistingPrefs ?? false);
 		themeStore.reload();
@@ -331,10 +350,11 @@ export async function applyGuestHandoff(
 		botStatsStore.reload();
 	}
 
-	const { importedGames, importedPendingGames } = await mergeLocalGames(
-		payload.localGames,
-		payload.guestId,
-	);
+	const mergeResult = await mergeLocalGames(payload.localGames, payload.guestId);
+	if (!mergeResult.ok) {
+		return { ok: false, reason: 'games-write-failed' };
+	}
+	const { importedGames, importedPendingGames } = mergeResult;
 	mergeFollowIntentPins(payload.followIntent);
 	mergeFriendInvite(payload.friendInvite, payload.sourceOrigin, options.targetOrigin);
 
@@ -346,6 +366,7 @@ export async function applyGuestHandoff(
 	}
 
 	return {
+		ok: true,
 		appliedIdentity,
 		importedGames,
 		importedPendingGames,

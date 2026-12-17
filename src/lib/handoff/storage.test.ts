@@ -4,6 +4,7 @@ import { getAllLocalGames, getDB, saveLocalGame, type LocalGameRecord } from '#l
 import { getGuestId, peekGuestId, setGuestId } from '#lib/ingest/guestIdentity.js';
 import { FOLLOW_INTENT_KEY } from '#lib/live/followIntent.js';
 import { FRIEND_INVITE_STORAGE_KEY } from '#lib/live/friendInvite.js';
+import { botStatsStore } from '#lib/botStatsStore.svelte.js';
 import * as ingestClient from '#lib/ingest/ingestClient.js';
 import * as liveApi from '#lib/live/liveApi.js';
 import * as outbox from '#lib/ingest/outbox.js';
@@ -98,8 +99,7 @@ describe('handoff storage and conflict resolution', () => {
 				preserveExistingPrefs: decision.preserveExistingPrefs,
 				targetOrigin: 'https://play.fortemate.com',
 			});
-			expect(res.appliedIdentity).toBe(true);
-			expect(res.importedGames).toBe(2);
+			expect(res).toMatchObject({ ok: true, appliedIdentity: true, importedGames: 2 });
 			expect(getGuestId()).toBe(GUEST_A);
 			expect(localStorage.getItem('dicechess-theme')).toBe('light');
 			expect(JSON.parse(sessionStorage.getItem(FOLLOW_INTENT_KEY) ?? '[]')).toEqual(['live-1']);
@@ -131,7 +131,7 @@ describe('handoff storage and conflict resolution', () => {
 				preserveExistingPrefs: repeatDecision.preserveExistingPrefs,
 				targetOrigin: 'https://play.fortemate.com',
 			});
-			expect(res.importedGames).toBe(1);
+			expect(res).toMatchObject({ ok: true, importedGames: 1 });
 			expect(localStorage.getItem('dicechess-theme')).toBe('dark');
 			const all = await getAllLocalGames();
 			const existingA1 = all.find((g) => g.id === 'game-a1');
@@ -259,5 +259,26 @@ describe('handoff storage and conflict resolution', () => {
 				['2026-12-16T10:00:00Z', GUEST_A],
 			]),
 		);
+	});
+
+	it('validates imported botStats JSON and aborts switch if identity persistence fails', async () => {
+		await applyGuestHandoff(
+			incomingPayload({
+				localStorage: { botStats: 'null' },
+				localGames: [],
+				totalLocalGames: 0,
+			}),
+			'use-incoming',
+			{ targetOrigin: 'https://play.fortemate.com' },
+		);
+		expect(() => botStatsStore.recordResult('greedy', 'win')).not.toThrow();
+
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+			throw new Error('QuotaExceededError');
+		});
+		const failed = await applyGuestHandoff(incomingPayload(), 'use-incoming', {
+			targetOrigin: 'https://play.fortemate.com',
+		});
+		expect(failed).toEqual({ ok: false, reason: 'identity-write-failed' });
 	});
 });

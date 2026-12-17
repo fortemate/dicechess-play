@@ -265,7 +265,7 @@
 						variant="primary"
 						class="self-start"
 						disabled={guestHandoffStore.transferring}
-						onclick={() => void guestHandoffStore.startHandoff('/me')}
+						onclick={() => void guestHandoffStore.startHandoff({ pathOverride: '/me' })}
 					>
 						{m.handoff_me_action()}
 					</Button>

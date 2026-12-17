@@ -151,6 +151,23 @@ describe('handoff payload', () => {
 		expect(decoded.ok).toBe(true);
 	});
 
+	it('drops game records with malformed null turns instead of crashing the outbox mapper', async () => {
+		const valid = sampleGame('valid-1', 'pending', '2026-12-10T10:00:00Z');
+		const corrupt = {
+			...sampleGame('corrupt-1', 'pending', '2026-12-10T11:00:00Z'),
+			moves_history: [null],
+		};
+		const packed = await packHandoffPayload(sampleSnapshot([valid, corrupt as never]));
+		const decoded = await decodeHandoffPayload(packed.token, {
+			allowedSourceOrigins: ALLOWED,
+			now: NOW + 1_000,
+		});
+		expect(decoded.ok).toBe(true);
+		if (decoded.ok) {
+			expect(decoded.payload.localGames.map((g) => g.id)).toEqual(['valid-1']);
+		}
+	});
+
 	it('rejects expired tokens, untrusted origins, and oversized decompressed payloads', async () => {
 		const { token } = await packHandoffPayload(sampleSnapshot());
 

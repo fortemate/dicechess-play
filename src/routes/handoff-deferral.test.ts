@@ -55,6 +55,9 @@ describe('automatic hand-off deferral during active practice', () => {
 
 		chromeStore.holdReload = false;
 		await tick();
-		expect(handoffMock.startHandoff).toHaveBeenCalledExactlyOnceWith(undefined);
+		expect(handoffMock.startHandoff).toHaveBeenCalledWith({
+			pathOverride: undefined,
+			cancelIfHeld: expect.any(Function),
+		});
 	});
 });
