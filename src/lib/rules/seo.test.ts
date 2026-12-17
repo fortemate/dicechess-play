@@ -74,6 +74,14 @@ describe('renderRobotsTxt and renderSitemapXml', () => {
 		expect(sitemap).not.toContain('/licenses');
 		expect(sitemap).not.toContain('https://fortemate.com');
 	});
+
+	it('omits /rules and /licenses from non-play sitemaps when canonicalOrigin differs', () => {
+		const sitemap = renderSitemapXml('https://staging.fortemate.com', 'https://fortemate.com');
+		expect(sitemap).toContain('<loc>https://staging.fortemate.com/</loc>');
+		expect(sitemap).not.toContain('/rules');
+		expect(sitemap).not.toContain('/licenses');
+		expect(sitemap).not.toContain('https://fortemate.com');
+	});
 });
 
 describe('rewriteDefaultHead', () => {

@@ -85,4 +85,11 @@ describe('/play', () => {
 		expect(getByRole('navigation', { name: 'Ways to play' })).toBeTruthy();
 		expect(getByTestId('tab').dataset.props).toBe('onopened');
 	});
+
+	it('points its canonical link at play.fortemate.com/play', () => {
+		at('');
+		expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+			'https://play.fortemate.com/play',
+		);
+	});
 });

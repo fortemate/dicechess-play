@@ -14,6 +14,7 @@
 	import { page } from '$app/state';
 	import type { OpenTable } from '#lib/live/openTable.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { DEFAULT_PLAY_ORIGIN } from '#lib/rules/seo.js';
 	import OpenTableWaiting from '../../components/OpenTableWaiting.svelte';
 	import PlayBots from '../../components/PlayBots.svelte';
 	import PlayFriend from '../../components/PlayFriend.svelte';
@@ -75,6 +76,7 @@
 <svelte:head>
 	<title>{title}</title>
 	<meta name="description" content={m.play_meta_description()} />
+	<link rel="canonical" href="{DEFAULT_PLAY_ORIGIN}/play" />
 </svelte:head>
 
 {#if waiting && waitingShown}

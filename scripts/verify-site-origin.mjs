@@ -22,12 +22,10 @@ function fail(message) {
 }
 
 function expectedSitemapLocs(siteOrigin, canonicalOrigin, isPlay) {
-	if (!isPlay) {
-		return [`${siteOrigin}/`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`];
-	}
+	const root = isPlay ? `${siteOrigin}/play` : `${siteOrigin}/`;
 	return canonicalOrigin === siteOrigin
-		? [`${siteOrigin}/play`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
-		: [`${siteOrigin}/play`];
+		? [root, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
+		: [root];
 }
 
 function collectOrigins(text) {
@@ -68,6 +66,11 @@ for (const loc of expectedSitemapLocs(siteOrigin, canonicalOrigin, isPlay)) {
 }
 if (isPlay && sitemap.includes(`<loc>${siteOrigin}/</loc>`)) {
 	fail(`dist/sitemap.xml on a play origin must not list ${siteOrigin}/`);
+}
+
+const headers = readDist('_headers');
+if (!headers.includes('/play\n  Link: <https://play.fortemate.com/play>; rel="canonical"')) {
+	fail('dist/_headers is missing /play canonical Link header');
 }
 
 const indexHtml = readDist('index.html');

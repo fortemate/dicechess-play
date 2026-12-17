@@ -13,6 +13,7 @@
  */
 
 export const DEFAULT_SITE_ORIGIN = 'https://fortemate.com';
+export const DEFAULT_PLAY_ORIGIN = 'https://play.fortemate.com';
 
 const DEFAULT_HEAD_START = '<!-- default-head -->';
 const DEFAULT_HEAD_END = '<!-- /default-head -->';
@@ -62,12 +63,10 @@ export function renderRobotsTxt(siteOrigin: string = SITE_ORIGIN): string {
 }
 
 function sitemapUrls(siteOrigin: string, canonicalOrigin: string): string[] {
-	if (!isPlayOrigin(siteOrigin)) {
-		return [`${siteOrigin}/`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`];
-	}
+	const root = isPlayOrigin(siteOrigin) ? `${siteOrigin}/play` : `${siteOrigin}/`;
 	return canonicalOrigin === siteOrigin
-		? [`${siteOrigin}/play`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
-		: [`${siteOrigin}/play`];
+		? [root, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
+		: [root];
 }
 
 export function renderSitemapXml(
