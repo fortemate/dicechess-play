@@ -299,6 +299,7 @@ src/
 │   │                          aggregate + /me's "In the lobby" label/link helpers, head-to-head
 │   │                          lookup by ?vs=)
 │   ├── pwaUpdate.ts           waits for open app windows and game saves before a worker update
+│   ├── pwaUpdateHandshake.ts  shared worker-side CHECK/PREPARE/COMMIT handshake for updates & retirement (#299)
 │   ├── shell/                 destinations — the four destinations, and for every route the one it
 │   │                          belongs to and its default title (#264)
 │   │                          redirects — the old addresses and where each lands (#265)

@@ -250,18 +250,14 @@ class GuestHandoffStore {
 		try {
 			const sourceOrigin = window.location.origin || SITE_ORIGIN;
 			const snapshot = await collectGuestSnapshot(sourceOrigin, HANDOFF_TARGET_ORIGIN);
-			const nextUrl = hasSnapshotState(snapshot)
-				? buildHandoffUrl(
-						HANDOFF_TARGET_ORIGIN,
-						window.location.href,
-						(await packHandoffPayload(snapshot)).token,
-						pathOverride,
-					)
-				: buildDirectTargetUrl(HANDOFF_TARGET_ORIGIN, window.location.href, pathOverride);
+			const token = hasSnapshotState(snapshot) ? (await packHandoffPayload(snapshot)).token : null;
 			if (cancelIfHeld?.()) {
 				this.transferring = false;
 				return;
 			}
+			const nextUrl = token
+				? buildHandoffUrl(HANDOFF_TARGET_ORIGIN, window.location.href, token, pathOverride)
+				: buildDirectTargetUrl(HANDOFF_TARGET_ORIGIN, window.location.href, pathOverride);
 			navigate(nextUrl);
 		} catch {
 			this.transferring = false;

@@ -170,4 +170,37 @@ describe('pwaUpdateHandshake', () => {
 		expect(deleteCache).toHaveBeenCalledWith('workbox-precache-v2');
 		expect(deleteCache).toHaveBeenCalledWith('runtime');
 	});
+
+	it('triggers polite update handshake without deleting caches when an active worker still owns tabs', async () => {
+		const unregister = vi.fn().mockResolvedValue(true);
+		const update = vi.fn().mockResolvedValue(undefined);
+		const waitingPostMessage = vi.fn();
+		Object.defineProperty(navigator, 'serviceWorker', {
+			configurable: true,
+			value: {
+				getRegistrations: vi.fn().mockResolvedValue([
+					{
+						active: { state: 'activated' },
+						waiting: { postMessage: waitingPostMessage },
+						update,
+						unregister,
+					},
+				]),
+			},
+		});
+		const deleteCache = vi.fn().mockResolvedValue(true);
+		Object.defineProperty(globalThis, 'caches', {
+			configurable: true,
+			value: {
+				keys: vi.fn().mockResolvedValue(['workbox-precache-v2']),
+				delete: deleteCache,
+			},
+		});
+
+		await retireServiceWorkers();
+		expect(update).toHaveBeenCalledOnce();
+		expect(waitingPostMessage).toHaveBeenCalledWith({ type: PWA_REQUEST_UPDATE });
+		expect(unregister).not.toHaveBeenCalled();
+		expect(deleteCache).not.toHaveBeenCalled();
+	});
 });

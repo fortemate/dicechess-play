@@ -1,3 +1,5 @@
+import { PWA_REQUEST_UPDATE } from './pwaUpdateHandshake.js';
+
 declare const __PLAY_PWA_VERSION__: string;
 
 /**
@@ -143,22 +145,36 @@ export function attachPwaUpdate(isHeld: () => boolean) {
 	};
 }
 
-/** Unregister all service workers and purge caches on retired origins (#299). */
+async function retireRegistration(registration: ServiceWorkerRegistration): Promise<boolean> {
+	if (registration.active && typeof registration.update === 'function') {
+		await registration.update().catch(() => {});
+		registration.waiting?.postMessage({ type: PWA_REQUEST_UPDATE });
+		return true;
+	}
+	await registration.unregister();
+	return false;
+}
+
+/**
+ * Unregister inactive service workers and trigger polite retirement when an active worker still
+ * coordinates open holding tabs (#299).
+ */
 export async function retireServiceWorkers(): Promise<void> {
+	let hasActiveLegacyWorker = false;
 	if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 		try {
 			const registrations = await navigator.serviceWorker.getRegistrations();
-			await Promise.all(registrations.map((registration) => registration.unregister()));
+			const activeStates = await Promise.all(registrations.map(retireRegistration));
+			hasActiveLegacyWorker = activeStates.some(Boolean);
 		} catch {
 			// Ignore storage or service-worker access denials in restricted contexts.
 		}
 	}
-	if (typeof caches !== 'undefined') {
-		try {
-			const keys = await caches.keys();
-			await Promise.all(keys.map((key) => caches.delete(key)));
-		} catch {
-			// Ignore Cache Storage denials.
-		}
+	if (hasActiveLegacyWorker || typeof caches === 'undefined') return;
+	try {
+		const keys = await caches.keys();
+		await Promise.all(keys.map((key) => caches.delete(key)));
+	} catch {
+		// Ignore Cache Storage denials.
 	}
 }
