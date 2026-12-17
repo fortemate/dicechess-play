@@ -537,3 +537,20 @@ export function buildHandoffUrl(
 		: `#${HANDOFF_HASH_KEY}=${token}`;
 	return `${origin}${pathname}${search}${fragment}`;
 }
+
+/**
+ * Builds a clean target-origin URL with no `#dc-handoff=` token when the visitor has no local
+ * state to carry over, preserving path, query params, and any pre-existing hash fragment (#299).
+ */
+export function buildDirectTargetUrl(
+	targetOrigin: string,
+	currentUrl: URL | string,
+	pathOverride?: string,
+): string {
+	const origin = new URL(targetOrigin).origin;
+	const parsedCurrent = typeof currentUrl === 'string' ? new URL(currentUrl) : currentUrl;
+	const pathname = pathOverride ?? parsedCurrent.pathname;
+	const search = pathOverride ? '' : parsedCurrent.search;
+	const { cleanHash } = stripHandoffFromHash(parsedCurrent.hash);
+	return `${origin}${pathname}${search}${cleanHash}`;
+}

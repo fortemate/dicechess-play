@@ -15,6 +15,7 @@ const builds = [
 			VITE_CANONICAL_ORIGIN: 'http://localhost:4178',
 			VITE_HANDOFF_TARGET_ORIGIN: 'http://play.localhost:4179',
 			VITE_HANDOFF_AUTO: 'true',
+			VITE_PLAY_API_URL: 'http://127.0.0.1:4181',
 		},
 	},
 	{
@@ -42,23 +43,30 @@ const builds = [
 			VITE_CANONICAL_ORIGIN: 'http://localhost:4178',
 			VITE_HANDOFF_SOURCE_ORIGIN: 'http://localhost:4178,http://localhost:4180',
 			VITE_HANDOFF_AUTO: 'false',
+			VITE_PLAY_API_URL: 'http://127.0.0.1:4181',
 		},
 	},
 ];
 
 for (const build of builds) {
 	console.log(`Building .handoff-test/${build.dir}...`);
+	const buildEnv = {
+		...process.env,
+		VITE_PLAY_API_URL: '',
+		SENTRY_AUTH_TOKEN: '',
+		VITE_SENTRY_DSN: '',
+		...build.env,
+	};
 	const result = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], {
 		stdio: 'inherit',
-		env: {
-			...process.env,
-			VITE_PLAY_API_URL: '',
-			SENTRY_AUTH_TOKEN: '',
-			VITE_SENTRY_DSN: '',
-			...build.env,
-		},
+		env: buildEnv,
 	});
 	if (result.status !== 0) process.exit(result.status ?? 1);
+	const originCheck = spawnSync(process.execPath, ['scripts/verify-site-origin.mjs'], {
+		stdio: 'inherit',
+		env: buildEnv,
+	});
+	if (originCheck.status !== 0) process.exit(originCheck.status ?? 1);
 	cpSync('dist', resolve(root, build.dir), { recursive: true });
 }
 

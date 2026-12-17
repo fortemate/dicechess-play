@@ -77,3 +77,60 @@ function startOriginServer(port, getDir, allowModeSwitch = false) {
 startOriginServer(4178, () => (oldMode === 'manual' ? 'old-manual' : 'old-auto'), true);
 startOriginServer(4179, () => 'new-play', false);
 startOriginServer(4180, () => 'old-manual-4180', false);
+
+function sendJson(res, status, headers, payload) {
+	if (payload === null) {
+		res.writeHead(status, { ...headers, 'Content-Length': '0', Connection: 'close' }).end();
+		return;
+	}
+	const body = JSON.stringify(payload);
+	res
+		.writeHead(status, {
+			...headers,
+			'Content-Length': String(Buffer.byteLength(body)),
+			Connection: 'close',
+		})
+		.end(body);
+}
+
+// Minimal CORS-enabled play-api stub for dual-origin seat-link and live-route tests (#299).
+createServer((req, res) => {
+	const origin = req.headers.origin;
+	const headers = {
+		'Content-Type': 'application/json',
+		'Cache-Control': 'no-store',
+		...(origin
+			? {
+					'Access-Control-Allow-Origin': origin,
+					'Access-Control-Allow-Credentials': 'true',
+					'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+					'Access-Control-Allow-Headers': 'Content-Type',
+				}
+			: {}),
+	};
+
+	if (req.method === 'OPTIONS') {
+		res.writeHead(204, { ...headers, 'Content-Length': '0', Connection: 'close' }).end();
+		return;
+	}
+
+	const pathname = new URL(req.url ?? '/', 'http://127.0.0.1:4181').pathname;
+	if (pathname === '/auth/me') {
+		sendJson(res, 401, headers, null);
+		return;
+	}
+	if (pathname === '/ingest/games') {
+		sendJson(res, 503, headers, null);
+		return;
+	}
+	if (pathname === '/health') {
+		sendJson(res, 200, headers, { rulesVersion: 'stub' });
+		return;
+	}
+	if (pathname.startsWith('/players/')) {
+		const isOpponents = pathname.endsWith('/opponents');
+		sendJson(res, 200, headers, isOpponents ? { opponents: [] } : { games: [] });
+		return;
+	}
+	sendJson(res, 404, headers, { error: 'not found' });
+}).listen(4181, '127.0.0.1');

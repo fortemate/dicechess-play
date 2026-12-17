@@ -1,6 +1,6 @@
 // Post-build check ensuring canonical links, OG tags, sitemap.xml, and robots.txt match
 // VITE_SITE_ORIGIN / VITE_CANONICAL_ORIGIN with no stale references to the default origin (#297).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadEnv } from 'vite';
 
@@ -117,6 +117,21 @@ if (siteOrigin !== DEFAULT_ORIGIN) {
 				fail(`dist/${page}.html leaked ${DEFAULT_ORIGIN} when canonical origin is ${siteOrigin}`);
 			}
 		}
+	}
+}
+
+const handoffAuto = env.VITE_HANDOFF_AUTO?.trim() === 'true';
+if (handoffAuto) {
+	const sw = readDist('sw.js');
+	if (
+		!sw.includes('unregister') ||
+		sw.includes('workbox-precache') ||
+		sw.includes('NavigationRoute')
+	) {
+		fail('dist/sw.js must be the self-retiring service worker when VITE_HANDOFF_AUTO=true');
+	}
+	if (existsSync(join('dist', 'manifest.webmanifest'))) {
+		fail('dist/manifest.webmanifest must not be emitted when VITE_HANDOFF_AUTO=true');
 	}
 }
 
