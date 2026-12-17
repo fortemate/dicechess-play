@@ -263,8 +263,10 @@ const redirectRules = [
 	'# Redirect moved game and legacy app routes to the hand-off shim.',
 	'# Storefront pages (/ /rules /licenses /reddit/*) and static assets are intentionally excluded',
 	'# because Cloudflare Pages evaluates _redirects before matching static files.',
-	...MOVED_APP_PREFIXES.map((prefix) => `${prefix} /redirect.html 200`),
-	...MOVED_APP_PREFIXES.map((prefix) => `${prefix}/* /redirect.html 200`),
+	'# Use the extensionless /redirect destination: Cloudflare Pages strips .html via 308 if a',
+	'# 200 rewrite targets /redirect.html, losing the original path and query before redirect.ts runs.',
+	...MOVED_APP_PREFIXES.map((prefix) => `${prefix} /redirect 200`),
+	...MOVED_APP_PREFIXES.map((prefix) => `${prefix}/* /redirect 200`),
 	'',
 ].join('\n');
 

@@ -79,6 +79,11 @@ if (redirectsLines.some((line) => line.startsWith('/* '))) {
 		'dist-storefront/_redirects must not use a root catch-all /* (breaks static storefront assets on Cloudflare Pages)',
 	);
 }
+if (redirectsLines.some((line) => line.includes('.html '))) {
+	fail(
+		'dist-storefront/_redirects must target extensionless /redirect (Cloudflare Pages 308-strips .html targets)',
+	);
+}
 for (const prefix of [
 	'/play',
 	'/arena',
@@ -94,8 +99,8 @@ for (const prefix of [
 	'/table',
 ]) {
 	if (
-		!redirectsLines.includes(`${prefix} /redirect.html 200`) ||
-		!redirectsLines.includes(`${prefix}/* /redirect.html 200`)
+		!redirectsLines.includes(`${prefix} /redirect 200`) ||
+		!redirectsLines.includes(`${prefix}/* /redirect 200`)
 	) {
 		fail(`dist-storefront/_redirects missing rewrite rules for moved route ${prefix}`);
 	}
