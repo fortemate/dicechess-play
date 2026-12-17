@@ -12,11 +12,13 @@ import { playerOpponentsStore } from '#lib/stores/playerOpponentsStore.svelte.js
 import { toastStore } from '#lib/toastStore.svelte.js';
 import { HANDOFF_SOURCE_ORIGINS, HANDOFF_TARGET_ORIGIN } from './config.js';
 import {
+	buildDirectTargetUrl,
 	buildHandoffUrl,
 	decodeHandoffPayload,
 	packHandoffPayload,
 	stripHandoffFromHash,
 	type GuestHandoffPayload,
+	type GuestHandoffSnapshot,
 } from './payload.js';
 import {
 	applyGuestHandoff,
@@ -51,9 +53,24 @@ declare global {
 	}
 }
 
+const STAY_ON_LEGACY_PATHS = new Set(['/rules', '/licenses', '/robots.txt', '/sitemap.xml']);
+
 export function isAutoHandoffPath(pathname: string, standalone: boolean): boolean {
-	if (pathname === '/') return standalone;
-	return pathname !== '/rules' && pathname !== '/licenses' && !pathname.startsWith('/reddit/');
+	const normalized =
+		pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+	if (normalized === '/') return standalone;
+	if (STAY_ON_LEGACY_PATHS.has(normalized)) return false;
+	return !normalized.startsWith('/reddit/');
+}
+
+function hasSnapshotState(snapshot: GuestHandoffSnapshot): boolean {
+	return (
+		snapshot.guestId !== null ||
+		Object.keys(snapshot.localStorage).length > 0 ||
+		snapshot.localGames.length > 0 ||
+		snapshot.followIntent.length > 0 ||
+		snapshot.friendInvite !== null
+	);
 }
 
 class GuestHandoffStore {
@@ -218,28 +235,34 @@ class GuestHandoffStore {
 	async startHandoff(options?: {
 		pathOverride?: string;
 		cancelIfHeld?: () => boolean;
+		replace?: boolean;
 	}): Promise<void> {
 		if (!browser || typeof window === 'undefined' || this.transferring || !HANDOFF_TARGET_ORIGIN) {
 			return;
 		}
 		const pathOverride = options?.pathOverride;
 		const cancelIfHeld = options?.cancelIfHeld;
+		const navigate = (url: string) => {
+			if (options?.replace) window.location.replace(url);
+			else window.location.assign(url);
+		};
 		this.transferring = true;
 		try {
 			const sourceOrigin = window.location.origin || SITE_ORIGIN;
 			const snapshot = await collectGuestSnapshot(sourceOrigin, HANDOFF_TARGET_ORIGIN);
-			const { token } = await packHandoffPayload(snapshot);
+			const nextUrl = hasSnapshotState(snapshot)
+				? buildHandoffUrl(
+						HANDOFF_TARGET_ORIGIN,
+						window.location.href,
+						(await packHandoffPayload(snapshot)).token,
+						pathOverride,
+					)
+				: buildDirectTargetUrl(HANDOFF_TARGET_ORIGIN, window.location.href, pathOverride);
 			if (cancelIfHeld?.()) {
 				this.transferring = false;
 				return;
 			}
-			const nextUrl = buildHandoffUrl(
-				HANDOFF_TARGET_ORIGIN,
-				window.location.href,
-				token,
-				pathOverride,
-			);
-			window.location.assign(nextUrl);
+			navigate(nextUrl);
 		} catch {
 			this.transferring = false;
 			if (!cancelIfHeld) {
@@ -247,13 +270,12 @@ class GuestHandoffStore {
 				return;
 			}
 			if (!cancelIfHeld() && HANDOFF_TARGET_ORIGIN) {
-				const fallback = buildHandoffUrl(
+				const fallback = buildDirectTargetUrl(
 					HANDOFF_TARGET_ORIGIN,
 					window.location.href,
-					'',
 					pathOverride,
-				).replace(/#[^#]*$/, '');
-				window.location.assign(fallback);
+				);
+				navigate(fallback);
 			}
 		}
 	}

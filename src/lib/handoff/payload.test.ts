@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalGameRecord } from '#lib/localGamesDB.js';
 import {
+	buildDirectTargetUrl,
 	buildHandoffUrl,
 	decodeHandoffPayload,
 	encodeHandoffPayload,
@@ -213,6 +214,23 @@ describe('handoff payload', () => {
 			token: 'v1u.TOKEN',
 			cleanHash: '#section',
 		});
+	});
+
+	it('builds clean target URLs without empty hand-off fragments via buildDirectTargetUrl', () => {
+		expect(
+			buildDirectTargetUrl(
+				'https://play.fortemate.com',
+				'https://fortemate.com/live/game-1?seat=s1&as=black#section&dc-handoff=stale',
+			),
+		).toBe('https://play.fortemate.com/live/game-1?seat=s1&as=black#section');
+
+		expect(
+			buildDirectTargetUrl(
+				'https://play.fortemate.com',
+				'https://fortemate.com/?app=pwa#top',
+				'/play',
+			),
+		).toBe('https://play.fortemate.com/play#top');
 	});
 
 	it('retargets friend invite URLs only when origin matches sourceOrigin or targetOrigin', () => {

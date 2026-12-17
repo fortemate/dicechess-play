@@ -3,6 +3,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { HANDOFF_AUTO } from '#lib/handoff/config.js';
 	import { themeStore } from '#lib/stores/themeStore.svelte.js';
 	import { SITE_ORIGIN } from '#lib/rules/seo.js';
 	import BrandMark from '../components/BrandMark.svelte';
@@ -18,7 +19,11 @@
 	// Older installations can still launch at /. Following the brand link within the app
 	// is an intentional visit to the storefront, so only redirect an initial navigation.
 	afterNavigate(({ type }) => {
-		if (type === 'enter' && window.matchMedia('(display-mode: standalone)').matches) {
+		if (
+			!HANDOFF_AUTO &&
+			type === 'enter' &&
+			window.matchMedia('(display-mode: standalone)').matches
+		) {
 			void goto(resolve('/play'), { replaceState: true });
 		}
 	});

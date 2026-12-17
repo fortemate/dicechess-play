@@ -7,6 +7,10 @@ const OLD_MANUAL = 'http://localhost:4180';
 const GUEST_A = 'guest:019c8e2a-7b30-7000-8000-00000000000a';
 const GUEST_B = 'guest:019c8e2a-7b30-7000-8000-00000000000b';
 
+test.beforeEach(async ({ request }) => {
+	await request.post(`${OLD_AUTO}/__handoff_test__/mode?mode=auto`);
+});
+
 interface SeedGame {
 	id: string;
 	bot_id: string;
@@ -71,7 +75,7 @@ async function seedOrigin(
 		friendInvite?: { gameId: string; url: string };
 	},
 ) {
-	await page.goto(seedUrl, { waitUntil: 'networkidle' });
+	await page.goto(seedUrl, { waitUntil: 'load' });
 	await page.evaluate(async (opts) => {
 		localStorage.clear();
 		sessionStorage.clear();
@@ -163,10 +167,12 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 		page.on('request', (req) => {
 			const url = req.url();
 			const referer = req.headers()['referer'] ?? '';
+			const isApiCall = url.startsWith('http://127.0.0.1:4181/');
 			if (
-				url.includes('guest:') ||
+				(!isApiCall && (url.includes('guest:') || url.includes('guest%3A'))) ||
 				url.includes('dc-handoff') ||
 				referer.includes('guest:') ||
+				referer.includes('guest%3A') ||
 				referer.includes('dc-handoff')
 			) {
 				leakedRequests.push(`${req.method()} ${url} (referer=${referer})`);
@@ -306,11 +312,11 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 	}) => {
 		await request.post(`${OLD_AUTO}/__handoff_test__/mode?mode=manual`);
 
-		await page.goto(`${OLD_AUTO}/play`, { waitUntil: 'networkidle' });
+		await page.goto(`${OLD_AUTO}/play`, { waitUntil: 'load' });
 		await page.evaluate(async () => {
 			await navigator.serviceWorker.ready;
 		});
-		await page.reload({ waitUntil: 'networkidle' });
+		await page.reload({ waitUntil: 'load' });
 		const controlled = await page.evaluate(() => Boolean(navigator.serviceWorker.controller));
 		expect(controlled).toBe(true);
 
@@ -373,5 +379,178 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 		expect(transferred.games.some((g) => g.id === 'big-game-000')).toBe(true);
 		expect(transferred.games.length).toBeLessThan(140);
 		expect(transferred.games.length).toBeGreaterThan(0);
+	});
+
+	test('Cutover redirects every app route with query/fragment, handles legacy aliases, keeps stayed pages, and migrates standalone PWA launches', async ({
+		page,
+	}) => {
+		const appRoutes = [
+			'/play?tab=friend#invite',
+			'/practice?bot=thinkle#board',
+			'/arena?view=all#top',
+			'/arena/live?sort=rating#list',
+			'/arena/finished?page=2#results',
+			'/live/game-123?spectate=1#watch',
+			'/replay/game-456?ply=12#move',
+			'/games?source=local&result=win#history',
+			'/games/local-789?ply=3#review',
+			'/leaderboard?category=bots#rank',
+			'/bots/aws/falcon-v2-0?tab=games#stats',
+			'/players/RollingDice?tab=recent#profile',
+			'/me?from=bookmark#account',
+			'/me/bots?filter=active#list',
+			'/me/admin/bots?status=pending#queue',
+		];
+
+		for (const route of appRoutes) {
+			const expected = `${NEW_PLAY}${route}`;
+			const seenNewUrls: string[] = [];
+			const onNav = (frame: import('@playwright/test').Frame) => {
+				if (frame === page.mainFrame() && frame.url().startsWith(NEW_PLAY)) {
+					seenNewUrls.push(frame.url());
+				}
+			};
+			await page.goto('about:blank');
+			page.on('framenavigated', onNav);
+			await page.goto(`${OLD_AUTO}${route}`);
+			await expect.poll(() => seenNewUrls.includes(expected), { timeout: 10_000 }).toBe(true);
+			page.off('framenavigated', onNav);
+			expect(seenNewUrls).toContain(expected);
+		}
+
+		const legacyAliases: Array<[string, string]> = [
+			['/lobby', '/arena/live'],
+			['/bots', '/play'],
+			['/live', '/play?tab=friend'],
+			['/table', '/arena'],
+		];
+		for (const [legacyPath, expectedLanding] of legacyAliases) {
+			await page.goto(`${OLD_AUTO}${legacyPath}`);
+			await expect(page).toHaveURL(`${NEW_PLAY}${expectedLanding}`);
+		}
+
+		const stayedPages: Array<[string, RegExp]> = [
+			['/', /Dice Chess for Fire TV/i],
+			['/rules#fair-dice', /How to play Dice Chess|Rules/i],
+			['/licenses#engine', /Open Source Licenses/i],
+			['/reddit/terms', /Terms of Use/i],
+			['/reddit/privacy', /Privacy Policy/i],
+		];
+		for (const [stayedPath, expectedHeading] of stayedPages) {
+			await page.goto(`${OLD_AUTO}${stayedPath}`, { waitUntil: 'load' });
+			expect(page.url()).toBe(`${OLD_AUTO}${stayedPath}`);
+			await expect(page.locator('body')).toContainText(expectedHeading);
+			await expect(page.locator('link[rel="manifest"]')).toHaveCount(0);
+		}
+
+		// Legacy installed PWA launched at / in standalone display-mode hands off to play origin /play
+		await seedOrigin(page, `${NEW_PLAY}/rules`, {});
+		await seedOrigin(page, `${OLD_AUTO}/rules`, {
+			guestId: GUEST_A,
+			localStorage: { 'dicechess-theme': 'light' },
+		});
+		await page.addInitScript(() => {
+			const originalMatchMedia = window.matchMedia.bind(window);
+			window.matchMedia = (query: string) =>
+				originalMatchMedia(query === '(display-mode: standalone)' ? 'all' : query);
+		});
+		await page.goto(`${OLD_AUTO}/`);
+		await expect(page).toHaveURL(`${NEW_PLAY}/play`);
+		await expect(page.getByRole('heading', { name: 'Play', exact: true })).toBeVisible();
+		const pwaState = await readOriginState(page);
+		expect(pwaState.guestId).toBe(GUEST_A);
+		expect(pwaState.theme).toBe('light');
+	});
+
+	test('Returning browser with cached old service worker retires it on next visit without clearing anything', async ({
+		page,
+		request,
+	}) => {
+		await request.post(`${OLD_AUTO}/__handoff_test__/mode?mode=manual`);
+		await seedOrigin(page, `${OLD_AUTO}/play`, {
+			guestId: GUEST_A,
+			localStorage: { 'dicechess-theme': 'light' },
+			games: [makeGame('cached-sw-game-1', 'pending', '2026-12-17T08:00:00Z')],
+		});
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+		});
+		await page.reload({ waitUntil: 'load' });
+		expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+		// Cutover deploys: visitor opens an app address without clearing SW or storage.
+		await request.post(`${OLD_AUTO}/__handoff_test__/mode?mode=auto`);
+		await page.goto(`${OLD_AUTO}/arena?from=bookmark#cached`);
+
+		await expect(page).toHaveURL(`${NEW_PLAY}/arena?from=bookmark#cached`, { timeout: 30_000 });
+		const arrived = await readOriginState(page);
+		expect(arrived.guestId).toBe(GUEST_A);
+		expect(arrived.theme).toBe('light');
+		expect(arrived.games.map((g) => g.id)).toContain('cached-sw-game-1');
+
+		// Old origin has zero active SW registrations and zero leftover caches.
+		await page.goto(`${OLD_AUTO}/rules`, { waitUntil: 'load' });
+		const legacySwLeftovers = await page.evaluate(async () => ({
+			registrations: (await navigator.serviceWorker.getRegistrations()).length,
+			caches: (await caches.keys()).length,
+		}));
+		expect(legacySwLeftovers).toEqual({ registrations: 0, caches: 0 });
+	});
+
+	test('Pre-switch live seat link opens the game with that seat on play.fortemate.com', async ({
+		page,
+	}) => {
+		const wsAttempts: Array<{ pageOrigin: string; wsUrl: string }> = [];
+		await page.routeWebSocket(/127\.0\.0\.1:4181\/games\/.*\/ws/, (ws) => {
+			wsAttempts.push({
+				pageOrigin: new URL(page.url()).origin,
+				wsUrl: ws.url(),
+			});
+			ws.send(
+				JSON.stringify({
+					Snapshot: {
+						v: 1,
+						state: {
+							version: 2,
+							dfen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 PNB',
+							activeSeat: 'Black',
+							dicePending: true,
+							status: { Active: {} },
+							clocks: null,
+							players: {
+								white: { kind: 'Human', name: 'Host' },
+								black: { kind: 'Human', name: null },
+							},
+						},
+						history: [
+							{
+								seat: 'White',
+								dice: [1, 2, 3],
+								moves: ['e2e4'],
+								fenAfter: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+							},
+						],
+					},
+				}),
+			);
+		});
+
+		await seedOrigin(page, `${OLD_AUTO}/rules`, {
+			guestId: GUEST_A,
+		});
+
+		const seatPath = '/live/game-seat-42?seat=tok-seat-42&as=black#turn-4';
+		await page.goto(`${OLD_AUTO}${seatPath}`);
+
+		await expect(page).toHaveURL(`${NEW_PLAY}${seatPath}`);
+		await expect(page.locator('cg-board')).toBeVisible();
+		await expect(page.locator('.cg-wrap.orientation-black')).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Resign', exact: true })).toBeVisible();
+
+		expect(wsAttempts.length).toBeGreaterThanOrEqual(1);
+		expect(wsAttempts.every((attempt) => attempt.pageOrigin === NEW_PLAY)).toBe(true);
+		const parsedWs = new URL(wsAttempts[0].wsUrl);
+		expect(parsedWs.searchParams.get('token')).toBe('tok-seat-42');
+		expect(parsedWs.searchParams.get('guest')).toBe('019c8e2a-7b30-7000-8000-00000000000a');
 	});
 });

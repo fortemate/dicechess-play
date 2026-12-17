@@ -14,6 +14,7 @@ vi.mock('$app/state', () => ({
 vi.mock('virtual:pwa-info', () => ({ pwaInfo: null }));
 vi.mock('#lib/pwaUpdate.js', () => ({
 	attachPwaUpdate: () => ({ advance: worker.advance }),
+	retireServiceWorkers: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../components/GameShell.svelte', () => import('./live/[id]/ChildStub.test.svelte'));
 vi.mock('#lib/staleBundleRecovery.js', () => ({ attachStaleBundleRecovery: vi.fn() }));

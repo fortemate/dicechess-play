@@ -84,6 +84,8 @@ jobs:
           VITE_PLAY_API_URL: ${{ vars.VITE_PLAY_API_URL || 'https://api.fortemate.com' }}
           VITE_SITE_ORIGIN: https://fortemate.com
           VITE_CANONICAL_ORIGIN: https://fortemate.com
+          VITE_HANDOFF_TARGET_ORIGIN: https://play.fortemate.com
+          VITE_HANDOFF_AUTO: ${{ github.event_name == 'pull_request' && 'false' || 'true' }}
 
           # Sentry, project dicechess-play. The DSN is public by design and is baked into the
           # bundle like every other VITE_ value; an unset repo variable simply leaves the SDK out.
@@ -167,6 +169,8 @@ jobs:
           VITE_PLAY_API_URL: ${{ vars.VITE_PLAY_API_URL || 'https://api.fortemate.com' }}
           VITE_SITE_ORIGIN: https://play.fortemate.com
           VITE_CANONICAL_ORIGIN: https://fortemate.com
+          VITE_HANDOFF_SOURCE_ORIGIN: https://fortemate.com
+          VITE_HANDOFF_AUTO: 'false'
           VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
           VITE_SENTRY_ENVIRONMENT: production
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

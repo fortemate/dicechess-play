@@ -18,6 +18,7 @@ import { THEME_COLORS } from './src/lib/appearance.ts';
 // import.meta.env rather than here, so a local build never uploads.
 const sentryEnabled = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.VITE_SENTRY_DSN);
 const buildVersion = randomUUID();
+const retireServiceWorker = process.env.VITE_HANDOFF_AUTO?.trim() === 'true';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -93,45 +94,52 @@ export default defineConfig({
 				injectRegister: false,
 				// Use the same version for the document and its precached shell.
 				kit: { adapterFallback: 'index.html', spa: { fallbackRevision: async () => buildVersion } },
-				manifest: {
-					id: 'dicechess-play',
-					name: 'Dice Chess — Play',
-					short_name: 'Dice Chess',
-					description: 'Play Dice Chess against our bots',
-					// One static value each, so the installed app opens in the theme a page without
-					// `data-theme` gets; the bootstrap in app.html then follows the visitor's choice.
-					theme_color: THEME_COLORS.dark,
-					background_color: THEME_COLORS.dark,
-					display: 'standalone',
-					// No orientation lock: the board is playable in portrait or landscape
-					// (e.g. tablets), so pinning to portrait-primary only hurt those users.
-					orientation: 'any',
-					start_url: '/play',
-					scope: '/',
-					categories: ['games', 'entertainment'],
-					// Approved Fortemate identity icons from fortemate/brand dist/identity/web (#65). The
-					// maskable variants keep the mark inside the 80 % safe zone; the `any` ones are larger.
-					icons: [
-						{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-						{ src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-						{
-							src: 'pwa-maskable-192.png',
-							sizes: '192x192',
-							type: 'image/png',
-							purpose: 'maskable',
+				manifest: retireServiceWorker
+					? false
+					: {
+							id: 'dicechess-play',
+							name: 'Dice Chess — Play',
+							short_name: 'Dice Chess',
+							description: 'Play Dice Chess against our bots',
+							// One static value each, so the installed app opens in the theme a page without
+							// `data-theme` gets; the bootstrap in app.html then follows the visitor's choice.
+							theme_color: THEME_COLORS.dark,
+							background_color: THEME_COLORS.dark,
+							display: 'standalone',
+							// No orientation lock: the board is playable in portrait or landscape
+							// (e.g. tablets), so pinning to portrait-primary only hurt those users.
+							orientation: 'any',
+							start_url: '/play',
+							scope: '/',
+							categories: ['games', 'entertainment'],
+							// Approved Fortemate identity icons from fortemate/brand dist/identity/web (#65). The
+							// maskable variants keep the mark inside the 80 % safe zone; the `any` ones are larger.
+							icons: [
+								{ src: 'pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+								{ src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+								{
+									src: 'pwa-maskable-192.png',
+									sizes: '192x192',
+									type: 'image/png',
+									purpose: 'maskable',
+								},
+								{
+									src: 'pwa-maskable-512.png',
+									sizes: '512x512',
+									type: 'image/png',
+									purpose: 'maskable',
+								},
+							],
 						},
-						{
-							src: 'pwa-maskable-512.png',
-							sizes: '512x512',
-							type: 'image/png',
-							purpose: 'maskable',
+				buildSW: retireServiceWorker
+					? {
+							swSrc: 'src/pwa-retire-service-worker.ts',
+							injectionPoint: undefined,
+						}
+					: {
+							swSrc: 'src/pwa-service-worker.ts',
+							globPatterns: ['**/*.{js,css,html,ico,png,svg,mp3,ogg,wasm}'],
 						},
-					],
-				},
-				buildSW: {
-					swSrc: 'src/pwa-service-worker.ts',
-					globPatterns: ['**/*.{js,css,html,ico,png,svg,mp3,ogg,wasm}'],
-				},
 			},
 		),
 		// Test-mode only: points Svelte imports at the client build so component
