@@ -48,4 +48,4 @@ Choose **Option A**: keep `fortemate.com` inside `fortemate/dicechess-play`, spl
    - `fortemate.com/` links `"Play in browser"` to `https://play.fortemate.com/play` (using the local `/play` hand-off shim when a legacy guest ID is present); `/rules` and `/licenses` header nav links lead directly to `https://play.fortemate.com/arena`, `/play`, and `/leaderboard`.
    - `play.fortemate.com` (`GameShell.svelte` when `IS_PLAY_ORIGIN` is true) links `"Rules"`, `"How to play"` to `https://fortemate.com/rules`, `"Open source licenses"` to `https://fortemate.com/licenses`, and `"Fire TV app"` to `https://fortemate.com/`.
 
-Rollback remains instant: `deploy.yaml` or Cloudflare Pages rollout history can redeploy the unified bundle to `dicechess-play` in one step without modifying `play.fortemate.com`.
+Rollback remains instant: use Cloudflare Pages deployment rollback history on `dicechess-play` (to restore the previous deployment without modifying `play.fortemate.com` / `dicechess-play-app`).
