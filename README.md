@@ -300,6 +300,8 @@ src/
 │   │                          lookup by ?vs=)
 │   ├── pwaUpdate.ts           waits for open app windows and game saves before a worker update
 │   ├── pwaUpdateHandshake.ts  shared worker-side CHECK/PREPARE/COMMIT handshake for updates & retirement (#299)
+│   ├── handoff/               collect (store-free guest snapshot collector · config · payload ·
+│   │                          storage · handoffStore for cross-origin migration, #298/#300)
 │   ├── shell/                 destinations — the four destinations, and for every route the one it
 │   │                          belongs to and its default title (#264)
 │   │                          redirects — the old addresses and where each lands (#265)
@@ -331,6 +333,9 @@ src/
 │   │                          files under static/sounds/, pinned to dicechess-assets by the lock there
 │   └── bots.ts · gameOutcome.ts · preferencesStore · toastStore · botStatsStore
 │                              · authStore (guest stub)
+├── storefront/                isolated lightweight `fortemate.com` build (StorefrontShell,
+│                              home/rules/licenses entries, SSR renderer, and catch-all redirect
+│                              shim built via vite.storefront.config.ts & build:storefront, #300)
 └── utils/                     fenUtils · formatters
 ```
 

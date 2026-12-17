@@ -56,8 +56,8 @@ export default ts.config(
 		},
 	},
 	{
-		// The separately built laboratory uses browser capability URLs, without SvelteKit's router.
-		files: ['src/laboratory/**/*.svelte'],
+		// The separately built laboratory and storefront entries link external origins or browser URLs without SvelteKit's router.
+		files: ['src/laboratory/**/*.svelte', 'src/storefront/**/*.svelte'],
 		rules: { 'svelte/no-navigation-without-resolve': 'off' },
 	},
 	{
@@ -84,6 +84,8 @@ export default ts.config(
 		ignores: [
 			'dist/',
 			'dist-laboratory/',
+			'dist-storefront/',
+			'.storefront-ssr/',
 			'.pwa-test/',
 			'.handoff-test/',
 			'node_modules/',

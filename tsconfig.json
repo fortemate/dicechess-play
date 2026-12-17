@@ -10,6 +10,7 @@
 		"src",
 		"vite.config.ts",
 		"vite.laboratory.config.ts",
+		"vite.storefront.config.ts",
 		"playwright.config.ts",
 		"playwright.laboratory.config.ts"
 	]

@@ -1,0 +1,99 @@
+name: 'Ops: Deploy Storefront (fortemate.com)'
+
+# Deploys ONLY the lightweight static `fortemate.com` storefront (`dist-storefront/`: Fire TV landing
+# page `/`, `/rules`, `/licenses`, `/reddit/*`, self-retiring `/sw.js`, and catch-all `redirect.html`)
+# to Cloudflare Pages project `dicechess-play` (#300). Game-only commits skip this workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-storefront.yaml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.storefront.config.ts'
+      - 'scripts/build-storefront.mjs'
+      - 'scripts/verify-storefront-bundle.mjs'
+      - 'src/app.css'
+      - 'src/board.css'
+      - 'src/storefront/**'
+      - 'src/components/StorefrontPage.svelte'
+      - 'src/components/RulesPage.svelte'
+      - 'src/components/LicensesPage.svelte'
+      - 'src/components/BrandMark.svelte'
+      - 'src/components/ui/**'
+      - 'src/lib/appearance.ts'
+      - 'src/lib/stores/themeStore.svelte.ts'
+      - 'src/lib/rules/seo.ts'
+      - 'src/lib/shell/redirects.ts'
+      - 'src/lib/utils/getPieceImage.ts'
+      - 'src/lib/handoff/config.ts'
+      - 'src/lib/handoff/collect.ts'
+      - 'src/lib/handoff/payload.ts'
+      - 'src/lib/ingest/guestIdentity.ts'
+      - 'src/lib/localGamesDB.ts'
+      - 'src/lib/live/followIntent.ts'
+      - 'src/lib/live/friendInvite.ts'
+      - 'src/lib/pwaUpdate.ts'
+      - 'src/lib/pwaUpdateHandshake.ts'
+      - 'src/pwa-retire-service-worker.ts'
+      - 'messages/common.en.json'
+      - 'src/lib/paraglide/**'
+      - 'messages/home.en.json'
+      - 'messages/nav.en.json'
+      - 'messages/rules.en.json'
+      - 'project.inlang/settings.json'
+      - 'static/apple-touch-icon-180.png'
+      - 'static/favicon*'
+      - 'static/fortemate-mark.svg'
+      - 'static/social-preview-1200x630.png'
+      - 'static/pieces/cburnett/wP.svg'
+      - 'static/pieces/cburnett/wN.svg'
+      - 'static/pieces/cburnett/wB.svg'
+      - 'static/reddit/**'
+      - 'static/tv/**'
+
+permissions:
+  contents: read
+  packages: read # GITHUB_TOKEN needs this to install @fortemate/dicechess-engine in package-lock
+
+concurrency:
+  group: deploy-storefront-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-storefront:
+    name: Build & Deploy fortemate.com Storefront
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup mise
+        uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build lightweight storefront
+        run: npm run build:storefront
+        env:
+          VITE_SITE_ORIGIN: https://fortemate.com
+          VITE_CANONICAL_ORIGIN: https://fortemate.com
+          VITE_HANDOFF_TARGET_ORIGIN: https://play.fortemate.com
+          VITE_HANDOFF_AUTO: 'true'
+
+      - name: Ensure Pages project exists
+        run: npx --yes wrangler pages project create dicechess-play --production-branch=main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy storefront to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist-storefront --project-name=dicechess-play --branch=main

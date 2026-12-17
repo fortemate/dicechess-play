@@ -22,6 +22,7 @@
 	import { page } from '$app/state';
 	import { authStore } from '#lib/authStore.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { CANONICAL_ORIGIN, IS_PLAY_ORIGIN } from '#lib/rules/seo.js';
 	import { DESTINATIONS, destinationOf, type Destination } from '#lib/shell/destinations.js';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import AccountMenu from './AccountMenu.svelte';
@@ -37,6 +38,13 @@
 	let { children }: { children: Snippet } = $props();
 
 	const current = $derived(destinationOf(page.route?.id));
+	const rulesHref = IS_PLAY_ORIGIN ? `${CANONICAL_ORIGIN}/rules` : resolve('/rules');
+	const licensesHref = IS_PLAY_ORIGIN ? `${CANONICAL_ORIGIN}/licenses` : resolve('/licenses');
+	const tvAppHref = IS_PLAY_ORIGIN
+		? `${CANONICAL_ORIGIN}/`
+		: 'https://www.amazon.com/dp/B0HL6K9N47/';
+	const destinationHref = (destination: (typeof DESTINATIONS)[number]) =>
+		destination.id === 'rules' ? rulesHref : resolve(destination.path);
 
 	const WIDTH = 'mx-auto w-full max-w-6xl px-3 sm:px-6';
 	const footLink = 'text-content-muted underline-offset-4 hover:text-content hover:underline';
@@ -101,8 +109,9 @@
 
 					<nav aria-label={m.nav_primary()} class="flex items-center gap-1 max-sm:hidden">
 						{#each DESTINATIONS as destination (destination.id)}
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- destinationHref resolves internal routes and canonicalizes /rules on play.* -->
 							<a
-								href={resolve(destination.path)}
+								href={destinationHref(destination)}
 								aria-current={current === destination.id ? 'page' : undefined}
 								class="flex min-h-11 items-center rounded-control px-3.5 text-base font-semibold no-underline transition-colors focus-visible:focus-ring
 									{current === destination.id
@@ -111,6 +120,7 @@
 							>
 								{destination.label()}
 							</a>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/each}
 					</nav>
 				</div>
@@ -151,14 +161,16 @@
 				<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
 					<p class="m-0">{m.nav_footer_by()}</p>
 					<p class="m-0 flex flex-wrap items-center gap-x-5 gap-y-1">
-						<a
-							class={footLink}
-							href="https://www.amazon.com/dp/B0HL6K9N47/"
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							{m.nav_footer_tv()}
-						</a>
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- points to canonical storefront / Amazon Appstore on play.* -->
+						{#if IS_PLAY_ORIGIN}
+							<a class={footLink} href={tvAppHref}>
+								{m.nav_footer_tv()}
+							</a>
+						{:else}
+							<a class={footLink} href={tvAppHref} target="_blank" rel="noopener noreferrer">
+								{m.nav_footer_tv()}
+							</a>
+						{/if}
 						<a
 							class={footLink}
 							href="https://dicechess-tv.fortemate.com"
@@ -167,8 +179,9 @@
 						>
 							{m.nav_footer_docs()}
 						</a>
-						<a class={footLink} href={resolve('/rules')}>{m.nav_footer_rules()}</a>
-						<a class={footLink} href={resolve('/licenses')}>{m.nav_footer_licenses()}</a>
+						<a class={footLink} href={rulesHref}>{m.nav_footer_rules()}</a>
+						<a class={footLink} href={licensesHref}>{m.nav_footer_licenses()}</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						<a
 							class={footLink}
 							href="https://github.com/fortemate/dicechess-play"
@@ -206,8 +219,9 @@
 			class="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden"
 		>
 			{#each DESTINATIONS as destination (destination.id)}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- destinationHref resolves internal routes and canonicalizes /rules on play.* -->
 				<a
-					href={resolve(destination.path)}
+					href={destinationHref(destination)}
 					aria-current={current === destination.id ? 'page' : undefined}
 					class="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold no-underline transition-colors focus-visible:focus-ring
 						{current === destination.id ? 'text-content' : 'text-content-muted'}"
@@ -215,6 +229,7 @@
 					{@render icon(destination.id)}
 					{destination.label()}
 				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{/each}
 		</nav>
 	{/if}

@@ -47,6 +47,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build & verify lightweight storefront bundle
+        run: npm run build:storefront
+
       - name: Test
         run: npm run test
 

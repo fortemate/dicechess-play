@@ -10,6 +10,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { playerGamesStore } from '#lib/stores/playerGamesStore.svelte.js';
 import { playerOpponentsStore } from '#lib/stores/playerOpponentsStore.svelte.js';
 import { toastStore } from '#lib/toastStore.svelte.js';
+import { collectGuestSnapshot, hasSnapshotState } from './collect.js';
 import { HANDOFF_SOURCE_ORIGINS, HANDOFF_TARGET_ORIGIN } from './config.js';
 import {
 	buildDirectTargetUrl,
@@ -18,12 +19,10 @@ import {
 	packHandoffPayload,
 	stripHandoffFromHash,
 	type GuestHandoffPayload,
-	type GuestHandoffSnapshot,
 } from './payload.js';
 import {
 	applyGuestHandoff,
 	classifyHandoff,
-	collectGuestSnapshot,
 	inspectTargetState,
 	type ConflictDecision,
 	type HandoffConflictReason,
@@ -61,16 +60,6 @@ export function isAutoHandoffPath(pathname: string, standalone: boolean): boolea
 	if (normalized === '/') return standalone;
 	if (STAY_ON_LEGACY_PATHS.has(normalized)) return false;
 	return !normalized.startsWith('/reddit/');
-}
-
-function hasSnapshotState(snapshot: GuestHandoffSnapshot): boolean {
-	return (
-		snapshot.guestId !== null ||
-		Object.keys(snapshot.localStorage).length > 0 ||
-		snapshot.localGames.length > 0 ||
-		snapshot.followIntent.length > 0 ||
-		snapshot.friendInvite !== null
-	);
 }
 
 class GuestHandoffStore {
