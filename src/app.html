@@ -74,15 +74,11 @@
 		     network logs, or browser history. Plain string operations, module-free on purpose. -->
 		<script>
 			(function (w) {
-				try {
-					var hash = w.location && w.location.hash;
-					if (!hash || hash.length < 13) return;
-					var parts = (hash.charAt(0) === '#' ? hash.slice(1) : hash).split('&');
+				function parseHandoff(hash) {
 					var prefix = 'dc-handoff=';
 					var token = null;
 					var kept = [];
-					for (var i = 0; i < parts.length; i++) {
-						var part = parts[i];
+					for (var part of (hash.charAt(0) === '#' ? hash.slice(1) : hash).split('&')) {
 						if (!part) continue;
 						if (token === null && part.indexOf(prefix) === 0) {
 							token = part.slice(prefix.length);
@@ -90,17 +86,24 @@
 							kept.push(part);
 						}
 					}
-					if (!token) return;
+					return token
+						? { token: token, cleanHash: kept.length > 0 ? '#' + kept.join('&') : '' }
+						: null;
+				}
+				try {
+					var hash = w.location && w.location.hash;
+					if (!hash || hash.length < 13) return;
+					var parsed = parseHandoff(hash);
+					if (!parsed) return;
 					w.__dcPendingHandoff = {
-						token: token,
+						token: parsed.token,
 						referrer: (w.document && w.document.referrer) || '',
 					};
 					if (w.history && w.history.replaceState) {
-						var cleanHash = kept.length > 0 ? '#' + kept.join('&') : '';
 						w.history.replaceState(
 							w.history.state,
 							'',
-							w.location.pathname + w.location.search + cleanHash,
+							w.location.pathname + w.location.search + parsed.cleanHash,
 						);
 					}
 				} catch {

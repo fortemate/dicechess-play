@@ -106,7 +106,7 @@ function toBase64Url(bytes: Uint8Array): string {
 	let binary = '';
 	const chunkSize = 0x8000;
 	for (let i = 0; i < bytes.length; i += chunkSize) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+		binary += String.fromCodePoint(...bytes.subarray(i, i + chunkSize));
 	}
 	return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
@@ -119,7 +119,7 @@ function fromBase64Url(encoded: string): Uint8Array | null {
 		const binary = atob(base64);
 		const out = new Uint8Array(binary.length);
 		for (let i = 0; i < binary.length; i++) {
-			out[i] = binary.charCodeAt(i);
+			out[i] = binary.codePointAt(i) ?? 0;
 		}
 		return out;
 	} catch {
@@ -169,8 +169,7 @@ async function runStream(
 	return { ok: true, data: combined };
 }
 
-export async function encodeHandoffPayload(payload: GuestHandoffPayload): Promise<string> {
-	const rawBytes = textEncoder.encode(JSON.stringify(payload));
+async function encodePayloadBytes(rawBytes: Uint8Array): Promise<string> {
 	if (
 		rawBytes.byteLength <= HANDOFF_COMPRESSION_THRESHOLD ||
 		typeof CompressionStream !== 'function'
@@ -182,12 +181,28 @@ export async function encodeHandoffPayload(payload: GuestHandoffPayload): Promis
 		new CompressionStream('deflate-raw'),
 		rawBytes.byteLength + 1024,
 	);
+	const plainToken = `v1u.${toBase64Url(rawBytes)}`;
 	if (compressed.ok) {
 		const compressedToken = `v1z.${toBase64Url(compressed.data)}`;
-		const plainToken = `v1u.${toBase64Url(rawBytes)}`;
 		return compressedToken.length <= plainToken.length ? compressedToken : plainToken;
 	}
-	return `v1u.${toBase64Url(rawBytes)}`;
+	return plainToken;
+}
+
+export async function encodeHandoffPayload(payload: GuestHandoffPayload): Promise<string> {
+	const rawBytes = textEncoder.encode(JSON.stringify(payload));
+	return encodePayloadBytes(rawBytes);
+}
+
+async function encodeWithinBudget(
+	payload: GuestHandoffPayload,
+	maxChars: number,
+	maxDecompressedBytes: number,
+): Promise<string | null> {
+	const rawBytes = textEncoder.encode(JSON.stringify(payload));
+	if (rawBytes.byteLength > maxDecompressedBytes) return null;
+	const token = await encodePayloadBytes(rawBytes);
+	return token.length <= maxChars ? token : null;
 }
 
 function makePayload(
@@ -209,15 +224,16 @@ function makePayload(
 	};
 }
 
-/** Packs a snapshot into a token fitting within `maxChars`, dropping oldest non-pending games first. */
+/** Packs a snapshot within both `maxChars` and `maxDecompressedBytes`, dropping oldest synced games first. */
 export async function packHandoffPayload(
 	snapshot: GuestHandoffSnapshot,
 	maxChars: number = HANDOFF_MAX_TOKEN_CHARS,
+	maxDecompressedBytes: number = HANDOFF_MAX_DECOMPRESSED_BYTES,
 ): Promise<{ token: string; payload: GuestHandoffPayload }> {
 	const ordered = prioritizeLocalGames(snapshot.localGames);
 	const fullPayload = makePayload(snapshot, ordered, ordered.length);
-	const fullToken = await encodeHandoffPayload(fullPayload);
-	if (fullToken.length <= maxChars) {
+	const fullToken = await encodeWithinBudget(fullPayload, maxChars, maxDecompressedBytes);
+	if (fullToken) {
 		return { token: fullToken, payload: fullPayload };
 	}
 
@@ -229,8 +245,12 @@ export async function packHandoffPayload(
 	while (low <= high) {
 		const mid = Math.floor((low + high) / 2);
 		const candidatePayload = makePayload(snapshot, ordered, mid);
-		const candidateToken = await encodeHandoffPayload(candidatePayload);
-		if (candidateToken.length <= maxChars) {
+		const candidateToken = await encodeWithinBudget(
+			candidatePayload,
+			maxChars,
+			maxDecompressedBytes,
+		);
+		if (candidateToken) {
 			bestToken = candidateToken;
 			bestPayload = candidatePayload;
 			low = mid + 1;
@@ -314,6 +334,39 @@ function sanitizeFriendInvite(raw: unknown): FriendInviteRecord | null {
 	return { gameId: record.gameId, url: record.url };
 }
 
+function parseSourceOriginField(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	try {
+		const parsed = new URL(raw);
+		return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.origin : null;
+	} catch {
+		return null;
+	}
+}
+
+function validateTimingField(
+	raw: unknown,
+	now: number,
+): { ok: true; issuedAt: number } | { ok: false; reason: 'malformed' | 'expired' } {
+	if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+		return { ok: false, reason: 'malformed' };
+	}
+	if (now - raw > HANDOFF_TTL_MS || raw - now > HANDOFF_MAX_FUTURE_SKEW_MS) {
+		return { ok: false, reason: 'expired' };
+	}
+	return { ok: true, issuedAt: raw };
+}
+
+function validateGuestIdField(raw: unknown): { ok: true; guestId: string | null } | { ok: false } {
+	if (raw === null || raw === undefined) return { ok: true, guestId: null };
+	if (typeof raw !== 'string' || !isValidGuestId(raw)) return { ok: false };
+	return { ok: true, guestId: raw };
+}
+
+function parseIntField(raw: unknown, min: number, fallback: number): number {
+	return typeof raw === 'number' && Number.isInteger(raw) ? Math.max(min, raw) : fallback;
+}
+
 function validateDecodedObject(
 	raw: unknown,
 	allowedSourceOrigins: readonly string[],
@@ -323,80 +376,50 @@ function validateDecodedObject(
 		return { ok: false, reason: 'malformed' };
 	}
 	const obj = raw as Record<string, unknown>;
-	if (obj.v !== HANDOFF_VERSION) {
-		return { ok: false, reason: 'unsupported-version' };
-	}
-	if (typeof obj.sourceOrigin !== 'string') {
-		return { ok: false, reason: 'malformed' };
-	}
-	let normalizedSource: string;
-	try {
-		const parsed = new URL(obj.sourceOrigin);
-		if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-			return { ok: false, reason: 'malformed' };
-		}
-		normalizedSource = parsed.origin;
-	} catch {
-		return { ok: false, reason: 'malformed' };
-	}
+	if (obj.v !== HANDOFF_VERSION) return { ok: false, reason: 'unsupported-version' };
+
+	const normalizedSource = parseSourceOriginField(obj.sourceOrigin);
+	if (!normalizedSource) return { ok: false, reason: 'malformed' };
 	if (!isAllowedHandoffSource(normalizedSource, allowedSourceOrigins)) {
 		return { ok: false, reason: 'untrusted-origin' };
 	}
-	if (typeof obj.issuedAt !== 'number' || !Number.isFinite(obj.issuedAt)) {
-		return { ok: false, reason: 'malformed' };
-	}
-	if (now - obj.issuedAt > HANDOFF_TTL_MS || obj.issuedAt - now > HANDOFF_MAX_FUTURE_SKEW_MS) {
-		return { ok: false, reason: 'expired' };
-	}
 
-	let guestId: string | null = null;
-	if (obj.guestId !== null && obj.guestId !== undefined) {
-		if (typeof obj.guestId !== 'string' || !isValidGuestId(obj.guestId)) {
-			return { ok: false, reason: 'malformed' };
-		}
-		guestId = obj.guestId;
-	}
+	const timing = validateTimingField(obj.issuedAt, now);
+	if (!timing.ok) return timing;
+
+	const guest = validateGuestIdField(obj.guestId);
+	if (!guest.ok) return { ok: false, reason: 'malformed' };
 
 	const localStorageMap = sanitizeLocalStorageMap(obj.localStorage);
-	if (!localStorageMap) return { ok: false, reason: 'malformed' };
-
-	if (!Array.isArray(obj.localGames)) return { ok: false, reason: 'malformed' };
+	if (!localStorageMap || !Array.isArray(obj.localGames)) {
+		return { ok: false, reason: 'malformed' };
+	}
 	const localGames = obj.localGames.filter(isLocalGameRecordLike);
-
 	const followIntent = Array.isArray(obj.followIntent)
 		? obj.followIntent
 				.filter((id): id is string => typeof id === 'string' && id.length > 0)
 				.slice(0, MAX_PINNED)
 		: [];
-	const friendInvite = sanitizeFriendInvite(obj.friendInvite);
-
-	const totalLocalGames =
-		typeof obj.totalLocalGames === 'number' && Number.isInteger(obj.totalLocalGames)
-			? Math.max(localGames.length, obj.totalLocalGames)
-			: localGames.length;
-	const omittedLocalGames =
-		typeof obj.omittedLocalGames === 'number' && Number.isInteger(obj.omittedLocalGames)
-			? Math.max(0, obj.omittedLocalGames)
-			: Math.max(0, totalLocalGames - localGames.length);
-	const omittedPendingGames =
-		typeof obj.omittedPendingGames === 'number' && Number.isInteger(obj.omittedPendingGames)
-			? Math.max(0, obj.omittedPendingGames)
-			: 0;
+	const totalLocalGames = parseIntField(obj.totalLocalGames, localGames.length, localGames.length);
 
 	return {
 		ok: true,
 		payload: {
 			v: HANDOFF_VERSION,
 			sourceOrigin: normalizedSource,
-			issuedAt: obj.issuedAt,
-			guestId,
+			issuedAt: timing.issuedAt,
+			guestId: guest.guestId,
 			localStorage: localStorageMap,
 			localGames,
 			followIntent,
-			friendInvite,
+			friendInvite: sanitizeFriendInvite(obj.friendInvite),
 			totalLocalGames,
-			omittedLocalGames,
-			omittedPendingGames,
+			omittedLocalGames: parseIntField(
+				obj.omittedLocalGames,
+				0,
+				Math.max(0, totalLocalGames - localGames.length),
+			),
+			omittedPendingGames: parseIntField(obj.omittedPendingGames, 0, 0),
 		},
 	};
 }

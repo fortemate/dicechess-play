@@ -3,9 +3,12 @@
  * (`play.fortemate.com`) (#298).
  */
 import { browser } from '$app/env';
+import { authStore } from '#lib/authStore.svelte.js';
 import { peekGuestId } from '#lib/ingest/guestIdentity.js';
 import { SITE_ORIGIN } from '#lib/rules/seo.js';
 import { m } from '#lib/paraglide/messages.js';
+import { playerGamesStore } from '#lib/stores/playerGamesStore.svelte.js';
+import { playerOpponentsStore } from '#lib/stores/playerOpponentsStore.svelte.js';
 import { toastStore } from '#lib/toastStore.svelte.js';
 import { HANDOFF_SOURCE_ORIGINS, HANDOFF_TARGET_ORIGIN } from './config.js';
 import {
@@ -131,6 +134,7 @@ class GuestHandoffStore {
 
 		const result = await applyGuestHandoff(decoded.payload, 'use-incoming', {
 			preserveExistingPrefs: decision.preserveExistingPrefs,
+			previousTargetGuestId: initialGuestId,
 			targetOrigin: window.location.origin,
 		});
 		this.recordOmissionNotice(
@@ -138,6 +142,7 @@ class GuestHandoffStore {
 			result.omittedLocalGames,
 			result.omittedPendingGames,
 		);
+		this.refreshIdentityScopedStores(result.appliedIdentity);
 		this.appliedVersion++;
 	}
 
@@ -153,6 +158,7 @@ class GuestHandoffStore {
 		try {
 			const result = await applyGuestHandoff(conflict.payload, decision, {
 				preserveExistingPrefs: false,
+				previousTargetGuestId: conflict.targetState.guestId,
 				targetOrigin: window.location.origin,
 			});
 			this.recordOmissionNotice(
@@ -160,6 +166,7 @@ class GuestHandoffStore {
 				result.omittedLocalGames,
 				result.omittedPendingGames,
 			);
+			this.refreshIdentityScopedStores(result.appliedIdentity);
 			this.appliedVersion++;
 
 			if (decision === 'use-incoming') {
@@ -169,6 +176,17 @@ class GuestHandoffStore {
 			}
 		} finally {
 			this.pendingConflict = null;
+		}
+	}
+
+	private refreshIdentityScopedStores(appliedIdentity: boolean): void {
+		if (!appliedIdentity || authStore.status === 'signed-in') return;
+		playerOpponentsStore.reset();
+		void playerOpponentsStore.load();
+		if (playerGamesStore.loaded || playerGamesStore.loading) {
+			void playerGamesStore.reload();
+		} else {
+			playerGamesStore.reset();
 		}
 	}
 

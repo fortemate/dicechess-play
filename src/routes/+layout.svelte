@@ -20,7 +20,11 @@
 	// This layout also renders at build time when the static content pages (/rules,
 	// #254) are prerendered, so browser-only boot work is gated on `browser`.
 	let workerUpdate: ReturnType<typeof attachPwaUpdate>;
-	const reloadHeld = () => chromeStore.reloadHeld || navigating.to !== null;
+	const reloadHeld = () =>
+		chromeStore.reloadHeld ||
+		navigating.to !== null ||
+		guestHandoffStore.hydrating ||
+		guestHandoffStore.pendingConflict !== null;
 	if (browser) {
 		void guestHandoffStore.initReceiver();
 		if (!import.meta.env.DEV) workerUpdate = attachPwaUpdate(reloadHeld);

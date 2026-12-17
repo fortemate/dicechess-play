@@ -4,6 +4,8 @@ import { getAllLocalGames, getDB, saveLocalGame, type LocalGameRecord } from '#l
 import { getGuestId, peekGuestId, setGuestId } from '#lib/ingest/guestIdentity.js';
 import { FOLLOW_INTENT_KEY } from '#lib/live/followIntent.js';
 import { FRIEND_INVITE_STORAGE_KEY } from '#lib/live/friendInvite.js';
+import * as ingestClient from '#lib/ingest/ingestClient.js';
+import * as liveApi from '#lib/live/liveApi.js';
 import * as outbox from '#lib/ingest/outbox.js';
 import { HANDOFF_VERSION, type GuestHandoffPayload } from './payload';
 import {
@@ -194,5 +196,68 @@ describe('handoff storage and conflict resolution', () => {
 				targetState: emptyTarget,
 			}),
 		).toEqual({ kind: 'reject' });
+	});
+
+	it('preserves each pending game original guest identity across keep and switch merges', async () => {
+		vi.spyOn(liveApi, 'isLiveEnabled').mockReturnValue(true);
+		const postSpy = vi
+			.spyOn(ingestClient, 'postGame')
+			.mockResolvedValue({ outcome: 'created', status: 201 });
+
+		// Target has pending game played by GUEST_B; incoming brings pending game played by GUEST_A.
+		setGuestId(GUEST_B);
+		await saveLocalGame({
+			...makeGame('target-pending-b', 'pending'),
+			start_time: '2026-12-16T09:00:00Z',
+		});
+
+		const payload = incomingPayload({
+			localGames: [
+				{ ...makeGame('incoming-pending-a', 'pending'), start_time: '2026-12-16T08:00:00Z' },
+			],
+			totalLocalGames: 1,
+		});
+
+		await applyGuestHandoff(payload, 'keep-target-merge-games', {
+			previousTargetGuestId: GUEST_B,
+			targetOrigin: 'https://play.fortemate.com',
+		});
+		await vi.waitFor(() => expect(postSpy).toHaveBeenCalledTimes(2));
+		expect(
+			postSpy.mock.calls.map(([req]) => [req.started_at, req.white_player?.external_id]),
+		).toEqual(
+			expect.arrayContaining([
+				['2026-12-16T09:00:00Z', GUEST_B],
+				['2026-12-16T08:00:00Z', GUEST_A],
+			]),
+		);
+
+		// Now switch to incoming profile with a new target pending game + another incoming pending game.
+		postSpy.mockClear();
+		await clearStorageAndDb();
+		setGuestId(GUEST_B);
+		await saveLocalGame({
+			...makeGame('target-pending-b2', 'pending'),
+			start_time: '2026-12-16T11:00:00Z',
+		});
+		const switchPayload = incomingPayload({
+			localGames: [
+				{ ...makeGame('incoming-pending-a2', 'pending'), start_time: '2026-12-16T10:00:00Z' },
+			],
+			totalLocalGames: 1,
+		});
+		await applyGuestHandoff(switchPayload, 'use-incoming', {
+			previousTargetGuestId: GUEST_B,
+			targetOrigin: 'https://play.fortemate.com',
+		});
+		await vi.waitFor(() => expect(postSpy).toHaveBeenCalledTimes(2));
+		expect(
+			postSpy.mock.calls.map(([req]) => [req.started_at, req.white_player?.external_id]),
+		).toEqual(
+			expect.arrayContaining([
+				['2026-12-16T11:00:00Z', GUEST_B],
+				['2026-12-16T10:00:00Z', GUEST_A],
+			]),
+		);
 	});
 });

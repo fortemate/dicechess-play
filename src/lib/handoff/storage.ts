@@ -1,7 +1,12 @@
 /**
  * Storage snapshot collection, conflict classification, and non-clobbering idempotent merge (#298).
  */
-import { getAllLocalGames, getDB, type LocalGameRecord } from '#lib/localGamesDB.js';
+import {
+	getAllLocalGames,
+	getDB,
+	stampPendingGuestId,
+	type LocalGameRecord,
+} from '#lib/localGamesDB.js';
 import { peekGuestId, setGuestId } from '#lib/ingest/guestIdentity.js';
 import { flushOutbox } from '#lib/ingest/outbox.js';
 import { isLiveEnabled } from '#lib/live/liveApi.js';
@@ -63,7 +68,7 @@ function readLocalStorageMap(): Record<string, string> {
 		for (let i = 0; i < localStorage.length; i++) {
 			if (onboardedCount >= HANDOFF_MAX_ONBOARDED) break;
 			const key = localStorage.key(i);
-			if (!key || !key.startsWith(HANDOFF_ONBOARDED_PREFIX)) continue;
+			if (!key?.startsWith(HANDOFF_ONBOARDED_PREFIX)) continue;
 			const val = localStorage.getItem(key);
 			if (val !== null && val.length <= HANDOFF_MAX_VALUE_CHARS) {
 				map[key] = val;
@@ -122,7 +127,7 @@ export async function collectGuestSnapshot(
 	targetOrigin: string,
 	now: number = Date.now(),
 ): Promise<GuestHandoffSnapshot> {
-	const [localGames] = await Promise.all([safeGetAllLocalGames()]);
+	const localGames = await safeGetAllLocalGames();
 	return {
 		sourceOrigin: new URL(sourceOrigin).origin,
 		issuedAt: now,
@@ -254,6 +259,7 @@ function mergeFriendInvite(
 
 async function mergeLocalGames(
 	games: readonly LocalGameRecord[],
+	incomingGuestId: string | null,
 ): Promise<{ importedGames: number; importedPendingGames: number }> {
 	if (games.length === 0 || typeof indexedDB === 'undefined') {
 		return { importedGames: 0, importedPendingGames: 0 };
@@ -266,7 +272,10 @@ async function mergeLocalGames(
 		for (const game of games) {
 			const existing = await tx.store.get(game.id);
 			if (existing) continue;
-			const plainRecord = JSON.parse(JSON.stringify(game)) as LocalGameRecord;
+			const plainRecord = structuredClone(game);
+			if (plainRecord.sync_status === 'pending' && incomingGuestId && !plainRecord.guest_id) {
+				plainRecord.guest_id = incomingGuestId;
+			}
 			await tx.store.put(plainRecord);
 			importedGames++;
 			if (plainRecord.sync_status === 'pending') importedPendingGames++;
@@ -284,6 +293,7 @@ export async function applyGuestHandoff(
 	decision: ConflictDecision,
 	options: {
 		preserveExistingPrefs?: boolean;
+		previousTargetGuestId?: string | null;
 		targetOrigin: string;
 	},
 ): Promise<ApplyHandoffResult> {
@@ -300,6 +310,18 @@ export async function applyGuestHandoff(
 
 	let appliedIdentity = false;
 	if (decision === 'use-incoming') {
+		if (
+			options.previousTargetGuestId &&
+			payload.guestId &&
+			options.previousTargetGuestId !== payload.guestId &&
+			typeof indexedDB !== 'undefined'
+		) {
+			try {
+				await stampPendingGuestId(options.previousTargetGuestId);
+			} catch {
+				// Ignore storage errors so identity switch still completes.
+			}
+		}
 		if (payload.guestId) {
 			appliedIdentity = setGuestId(payload.guestId);
 		}
@@ -309,7 +331,10 @@ export async function applyGuestHandoff(
 		botStatsStore.reload();
 	}
 
-	const { importedGames, importedPendingGames } = await mergeLocalGames(payload.localGames);
+	const { importedGames, importedPendingGames } = await mergeLocalGames(
+		payload.localGames,
+		payload.guestId,
+	);
 	mergeFollowIntentPins(payload.followIntent);
 	mergeFriendInvite(payload.friendInvite, payload.sourceOrigin, options.targetOrigin);
 

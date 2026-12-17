@@ -336,7 +336,8 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 		await page.getByRole('button', { name: 'Resign' }).click();
 		await page.getByRole('button', { name: 'Press again to resign' }).click();
 
-		await expect(page).toHaveURL(/http:\/\/play\.localhost:4179\//, { timeout: 30_000 });
+		await expect(page).toHaveURL(`${NEW_PLAY}/play`, { timeout: 30_000 });
+		await expect(page.getByRole('heading', { name: 'Play', exact: true })).toBeVisible();
 		const arrived = await readOriginState(page);
 		expect(arrived.guestId).toBe(GUEST_A);
 		expect(arrived.theme).toBe('light');

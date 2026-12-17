@@ -130,6 +130,27 @@ describe('handoff payload', () => {
 		expect(packed.payload.localGames[0]?.id).toBe('pending-1');
 	});
 
+	it('enforces the decompressed JSON byte limit even when the compressed token fits maxChars', async () => {
+		const games = Array.from({ length: 12 }, (_, idx) =>
+			sampleGame(
+				`cmp-${idx}`,
+				idx === 0 ? 'pending' : 'synced',
+				`2026-12-0${(idx % 9) + 1}T10:00:00Z`,
+				30,
+			),
+		);
+		const packed = await packHandoffPayload(sampleSnapshot(games), 48 * 1024, 10_000);
+		expect(packed.payload.omittedLocalGames).toBeGreaterThan(0);
+		expect(packed.payload.localGames[0]?.id).toBe('cmp-0');
+
+		const decoded = await decodeHandoffPayload(packed.token, {
+			allowedSourceOrigins: ALLOWED,
+			now: NOW + 1_000,
+			maxDecompressedBytes: 10_000,
+		});
+		expect(decoded.ok).toBe(true);
+	});
+
 	it('rejects expired tokens, untrusted origins, and oversized decompressed payloads', async () => {
 		const { token } = await packHandoffPayload(sampleSnapshot());
 
