@@ -72,7 +72,13 @@ export function initialOf(nickname: string): string {
  */
 function signIn(): void {
 	if (!isAuthEnabled()) return;
-	window.location.assign(loginUrl());
+	const returnOrigin =
+		typeof window !== 'undefined' &&
+		typeof window.location?.origin === 'string' &&
+		window.location.origin !== ''
+			? window.location.origin
+			: undefined;
+	window.location.assign(loginUrl(returnOrigin));
 }
 
 function createAuthStore() {

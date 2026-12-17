@@ -74,6 +74,9 @@ export default defineConfig({
 				preprocess: vitePreprocess(),
 				// SPA mode: every unknown path falls back to index.html. Output to dist/.
 				adapter: adapter({ pages: 'dist', assets: 'dist', fallback: 'index.html' }),
+				prerender: {
+					entries: ['*', '/robots.txt', '/sitemap.xml'],
+				},
 
 				// Every push to main deploys, replacing the hash-named chunks a long-lived tab will
 				// lazy-load on its next navigation. Polling version.json lets SvelteKit spot the new
