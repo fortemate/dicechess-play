@@ -26,7 +26,6 @@
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import AccountMenu from './AccountMenu.svelte';
 	import FirstLoginOnboarding from './FirstLoginOnboarding.svelte';
-	import GuestHandoffDialog from './GuestHandoffDialog.svelte';
 	import GuestHandoffNotice from './GuestHandoffNotice.svelte';
 	import ToastContainer from './ToastContainer.svelte';
 	import BrandMark from './BrandMark.svelte';
@@ -221,6 +220,5 @@
 	{/if}
 
 	<ToastContainer />
-	<GuestHandoffDialog />
 	<FirstLoginOnboarding />
 </div>

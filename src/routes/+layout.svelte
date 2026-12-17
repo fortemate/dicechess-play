@@ -13,6 +13,8 @@
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import { titleOf } from '#lib/shell/destinations.js';
 	import GameShell from '../components/GameShell.svelte';
+	import GuestHandoffDialog from '../components/GuestHandoffDialog.svelte';
+	import ToastContainer from '../components/ToastContainer.svelte';
 
 	let { children }: { children: Snippet } = $props();
 	let tvHome = $derived(page.url.pathname === '/');
@@ -24,7 +26,7 @@
 		chromeStore.reloadHeld ||
 		navigating.to !== null ||
 		guestHandoffStore.hydrating ||
-		guestHandoffStore.pendingConflict !== null;
+		Boolean(guestHandoffStore.pendingConflict);
 	if (browser) {
 		void guestHandoffStore.initReceiver();
 		if (!import.meta.env.DEV) workerUpdate = attachPwaUpdate(reloadHeld);
@@ -74,6 +76,13 @@
 
 {#if tvHome}
 	{@render children()}
-{:else if !guestHandoffStore.hydrating}
+{:else if guestHandoffStore.hydrating}
+	<!-- Wait for incoming cross-origin hand-off hydration before mounting the route. -->
+{:else if guestHandoffStore.pendingConflict}
+	<div class="min-h-screen bg-background text-content">
+		<GuestHandoffDialog />
+		<ToastContainer />
+	</div>
+{:else}
 	<GameShell {children} />
 {/if}

@@ -263,6 +263,7 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 
 		const dialog = page.getByRole('dialog');
 		await expect(dialog).toBeVisible();
+		await expect(page.locator('code', { hasText: GUEST_B })).toHaveCount(0);
 		// Before any click, target identity and games remain completely untouched
 		const preChoice = await readOriginState(page);
 		expect(preChoice.guestId).toBe(GUEST_B);
@@ -284,6 +285,7 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 		await page.goto(`${OLD_AUTO}/me`);
 		await expect(page).toHaveURL(`${NEW_PLAY}/me`);
 		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(page.locator('code', { hasText: GUEST_B })).toHaveCount(0);
 		await page.getByRole('button', { name: /Use profile from fortemate\.com/i }).click();
 		await expect(page.getByRole('dialog')).toBeHidden();
 

@@ -302,6 +302,41 @@ async function mergeLocalGames(
 	}
 }
 
+async function applyIncomingIdentityAndPrefs(
+	payload: GuestHandoffPayload,
+	options: {
+		preserveExistingPrefs?: boolean;
+		previousTargetGuestId?: string | null;
+	},
+): Promise<
+	{ ok: true; appliedIdentity: boolean } | { ok: false; reason: 'identity-write-failed' }
+> {
+	if (
+		options.previousTargetGuestId &&
+		payload.guestId &&
+		options.previousTargetGuestId !== payload.guestId &&
+		typeof indexedDB !== 'undefined'
+	) {
+		try {
+			await stampPendingGuestId(options.previousTargetGuestId);
+		} catch {
+			// Ignore storage errors so identity switch can still proceed safely.
+		}
+	}
+	let appliedIdentity = false;
+	if (payload.guestId) {
+		if (!setGuestId(payload.guestId)) {
+			return { ok: false, reason: 'identity-write-failed' };
+		}
+		appliedIdentity = true;
+	}
+	mergeLocalStoragePrefs(payload.localStorage, options.preserveExistingPrefs ?? false);
+	themeStore.reload();
+	preferencesStore.reload();
+	botStatsStore.reload();
+	return { ok: true, appliedIdentity };
+}
+
 /** Applies a validated guest hand-off decision without silently overwriting existing target records. */
 export async function applyGuestHandoff(
 	payload: GuestHandoffPayload,
@@ -326,28 +361,9 @@ export async function applyGuestHandoff(
 
 	let appliedIdentity = false;
 	if (decision === 'use-incoming') {
-		if (
-			options.previousTargetGuestId &&
-			payload.guestId &&
-			options.previousTargetGuestId !== payload.guestId &&
-			typeof indexedDB !== 'undefined'
-		) {
-			try {
-				await stampPendingGuestId(options.previousTargetGuestId);
-			} catch {
-				// Ignore storage errors so identity switch can still proceed safely.
-			}
-		}
-		if (payload.guestId) {
-			if (!setGuestId(payload.guestId)) {
-				return { ok: false, reason: 'identity-write-failed' };
-			}
-			appliedIdentity = true;
-		}
-		mergeLocalStoragePrefs(payload.localStorage, options.preserveExistingPrefs ?? false);
-		themeStore.reload();
-		preferencesStore.reload();
-		botStatsStore.reload();
+		const incoming = await applyIncomingIdentityAndPrefs(payload, options);
+		if (!incoming.ok) return incoming;
+		appliedIdentity = incoming.appliedIdentity;
 	}
 
 	const mergeResult = await mergeLocalGames(payload.localGames, payload.guestId);
