@@ -36,7 +36,7 @@
 	if (browser) {
 		void guestHandoffStore.initReceiver();
 		if (retireLegacySw) {
-			void retireServiceWorkers();
+			void retireServiceWorkers(reloadHeld);
 		} else if (!import.meta.env.DEV) {
 			workerUpdate = attachPwaUpdate(reloadHeld);
 		}

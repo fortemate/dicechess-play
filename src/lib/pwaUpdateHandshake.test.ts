@@ -171,17 +171,27 @@ describe('pwaUpdateHandshake', () => {
 		expect(deleteCache).toHaveBeenCalledWith('runtime');
 	});
 
-	it('triggers polite update handshake without deleting caches when an active worker still owns tabs', async () => {
+	it('triggers polite update handshake and answers CHECK/PREPARE/COMMIT without deleting caches while an active worker owns tabs', async () => {
 		const unregister = vi.fn().mockResolvedValue(true);
 		const update = vi.fn().mockResolvedValue(undefined);
-		const waitingPostMessage = vi.fn();
+		const waitingWorker = {
+			state: 'installed',
+			postMessage: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		};
+		let messageListener: ((event: MessageEvent) => void) | undefined;
 		Object.defineProperty(navigator, 'serviceWorker', {
 			configurable: true,
 			value: {
+				addEventListener: vi.fn((type: string, listener: (event: MessageEvent) => void) => {
+					if (type === 'message') messageListener = listener;
+				}),
+				removeEventListener: vi.fn(),
 				getRegistrations: vi.fn().mockResolvedValue([
 					{
 						active: { state: 'activated' },
-						waiting: { postMessage: waitingPostMessage },
+						waiting: waitingWorker,
 						update,
 						unregister,
 					},
@@ -197,10 +207,31 @@ describe('pwaUpdateHandshake', () => {
 			},
 		});
 
-		await retireServiceWorkers();
+		await retireServiceWorkers(() => false);
 		expect(update).toHaveBeenCalledOnce();
-		expect(waitingPostMessage).toHaveBeenCalledWith({ type: PWA_REQUEST_UPDATE });
+		expect(waitingWorker.postMessage).toHaveBeenCalledWith({ type: PWA_REQUEST_UPDATE });
 		expect(unregister).not.toHaveBeenCalled();
 		expect(deleteCache).not.toHaveBeenCalled();
+		expect(messageListener).toBeTypeOf('function');
+
+		const askCutoverTab = (type: string) =>
+			new Promise<unknown>((resolve) => {
+				const channel = new MessageChannel();
+				channel.port1.onmessage = ({ data }) => {
+					channel.port1.close();
+					resolve(data);
+				};
+				messageListener!({
+					data: { type, attempt: 'att-1' },
+					source: waitingWorker as unknown as ServiceWorker,
+					ports: [channel.port2],
+				} as unknown as MessageEvent);
+			});
+
+		expect(await askCutoverTab(PWA_CHECK_UPDATE)).toBe(true);
+		expect(await askCutoverTab(PWA_PREPARE_UPDATE)).toBe(true);
+		expect(await askCutoverTab(PWA_COMMIT_UPDATE)).toBe(true);
+		expect(document.body.inert).toBe(true);
+		document.body.inert = false;
 	});
 });
