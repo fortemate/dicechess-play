@@ -61,15 +61,20 @@ export function renderRobotsTxt(siteOrigin: string = SITE_ORIGIN): string {
 	return `User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`;
 }
 
+function sitemapUrls(siteOrigin: string, canonicalOrigin: string): string[] {
+	if (!isPlayOrigin(siteOrigin)) {
+		return [`${siteOrigin}/`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`];
+	}
+	return canonicalOrigin === siteOrigin
+		? [`${siteOrigin}/play`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
+		: [`${siteOrigin}/play`];
+}
+
 export function renderSitemapXml(
 	siteOrigin: string = SITE_ORIGIN,
 	canonicalOrigin: string = CANONICAL_ORIGIN,
 ): string {
-	const urls = isPlayOrigin(siteOrigin)
-		? canonicalOrigin === siteOrigin
-			? [`${siteOrigin}/play`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
-			: [`${siteOrigin}/play`]
-		: [`${siteOrigin}/`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`];
+	const urls = sitemapUrls(siteOrigin, canonicalOrigin);
 	const entries = urls.map((loc) => `\t<url>\n\t\t<loc>${loc}</loc>\n\t</url>`).join('\n');
 	return [
 		'<?xml version="1.0" encoding="UTF-8"?>',

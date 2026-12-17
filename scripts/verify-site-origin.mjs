@@ -2,6 +2,7 @@
 // VITE_SITE_ORIGIN / VITE_CANONICAL_ORIGIN with no stale references to the default origin (#297).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadEnv } from 'vite';
 
 const DEFAULT_ORIGIN = 'https://fortemate.com';
 
@@ -20,8 +21,30 @@ function fail(message) {
 	process.exit(1);
 }
 
-const siteOrigin = normalizeOrigin(process.env.VITE_SITE_ORIGIN, DEFAULT_ORIGIN);
-const canonicalOrigin = normalizeOrigin(process.env.VITE_CANONICAL_ORIGIN, siteOrigin);
+function expectedSitemapLocs(siteOrigin, canonicalOrigin, isPlay) {
+	if (!isPlay) {
+		return [`${siteOrigin}/`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`];
+	}
+	return canonicalOrigin === siteOrigin
+		? [`${siteOrigin}/play`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
+		: [`${siteOrigin}/play`];
+}
+
+function collectOrigins(text) {
+	const origins = new Set();
+	for (const match of text.matchAll(/https?:\/\/[^"'<\s]+/g)) {
+		try {
+			origins.add(new URL(match[0]).origin);
+		} catch {
+			// Ignore non-URL tokens that happen to match the prefix pattern.
+		}
+	}
+	return origins;
+}
+
+const env = loadEnv('production', process.cwd(), 'VITE_');
+const siteOrigin = normalizeOrigin(env.VITE_SITE_ORIGIN, DEFAULT_ORIGIN);
+const canonicalOrigin = normalizeOrigin(env.VITE_CANONICAL_ORIGIN, siteOrigin);
 const isPlay = new URL(siteOrigin).hostname.startsWith('play.');
 
 const readDist = (relPath) => {
@@ -38,12 +61,7 @@ if (!robots.includes(`Sitemap: ${siteOrigin}/sitemap.xml`)) {
 }
 
 const sitemap = readDist('sitemap.xml');
-const expectedLocs = isPlay
-	? canonicalOrigin === siteOrigin
-		? [`${siteOrigin}/play`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`]
-		: [`${siteOrigin}/play`]
-	: [`${siteOrigin}/`, `${siteOrigin}/rules`, `${siteOrigin}/licenses`];
-for (const loc of expectedLocs) {
+for (const loc of expectedSitemapLocs(siteOrigin, canonicalOrigin, isPlay)) {
 	if (!sitemap.includes(`<loc>${loc}</loc>`)) {
 		fail(`dist/sitemap.xml is missing <loc>${loc}</loc>`);
 	}
@@ -82,9 +100,9 @@ for (const page of ['rules', 'licenses']) {
 
 if (siteOrigin !== DEFAULT_ORIGIN) {
 	if (
-		robots.includes(DEFAULT_ORIGIN) ||
-		sitemap.includes(DEFAULT_ORIGIN) ||
-		indexHtml.includes(DEFAULT_ORIGIN)
+		collectOrigins(robots).has(DEFAULT_ORIGIN) ||
+		collectOrigins(sitemap).has(DEFAULT_ORIGIN) ||
+		collectOrigins(indexHtml).has(DEFAULT_ORIGIN)
 	) {
 		fail(
 			`build for ${siteOrigin} leaked ${DEFAULT_ORIGIN} in robots.txt, sitemap.xml, or index.html`,
@@ -92,7 +110,7 @@ if (siteOrigin !== DEFAULT_ORIGIN) {
 	}
 	if (canonicalOrigin === siteOrigin) {
 		for (const page of ['rules', 'licenses']) {
-			if (readDist(`${page}.html`).includes(DEFAULT_ORIGIN)) {
+			if (collectOrigins(readDist(`${page}.html`)).has(DEFAULT_ORIGIN)) {
 				fail(`dist/${page}.html leaked ${DEFAULT_ORIGIN} when canonical origin is ${siteOrigin}`);
 			}
 		}
