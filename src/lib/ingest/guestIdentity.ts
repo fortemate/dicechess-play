@@ -11,11 +11,22 @@
 
 import { v7 as uuidv7 } from 'uuid';
 
-const STORAGE_KEY = 'dicechess-play-guest-id';
+export const GUEST_ID_STORAGE_KEY = 'dicechess-play-guest-id';
 const GUEST_RE = /^guest:[0-9a-f-]{36}$/i;
 
-function isValidGuestId(value: string | null | undefined): value is string {
+export function isValidGuestId(value: string | null | undefined): value is string {
 	return !!value && GUEST_RE.test(value);
+}
+
+/** Reads the persisted guest identity without minting or writing one (#298). */
+export function peekGuestId(): string | null {
+	if (typeof localStorage === 'undefined') return null;
+	try {
+		const id = localStorage.getItem(GUEST_ID_STORAGE_KEY);
+		return isValidGuestId(id) ? id : null;
+	} catch {
+		return null;
+	}
 }
 
 /** Returns the stable per-browser guest external_id, minting and persisting one on first use. */
@@ -26,7 +37,7 @@ export function getGuestId(): string {
 	}
 	let id: string | null = null;
 	try {
-		id = localStorage.getItem(STORAGE_KEY);
+		id = localStorage.getItem(GUEST_ID_STORAGE_KEY);
 	} catch {
 		// localStorage blocked (private mode) — fall through to ephemeral id.
 	}
@@ -34,7 +45,7 @@ export function getGuestId(): string {
 
 	const fresh = `guest:${uuidv7()}`;
 	try {
-		localStorage.setItem(STORAGE_KEY, fresh);
+		localStorage.setItem(GUEST_ID_STORAGE_KEY, fresh);
 	} catch {
 		// ignore — ephemeral for this session
 	}
@@ -57,7 +68,7 @@ export function setGuestId(code: string): boolean {
 	const trimmed = code.trim();
 	if (!isValidGuestId(trimmed)) return false;
 	try {
-		localStorage.setItem(STORAGE_KEY, trimmed);
+		localStorage.setItem(GUEST_ID_STORAGE_KEY, trimmed);
 	} catch {
 		return false;
 	}
@@ -67,7 +78,7 @@ export function setGuestId(code: string): boolean {
 /** Discards the current identity and mints a fresh one (e.g. "play as someone new"). */
 export function resetGuestId(): string {
 	try {
-		localStorage.removeItem(STORAGE_KEY);
+		localStorage.removeItem(GUEST_ID_STORAGE_KEY);
 	} catch {
 		// ignore
 	}

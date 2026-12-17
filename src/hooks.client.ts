@@ -20,7 +20,11 @@ import type { HandleClientError } from '@sveltejs/kit/hooks';
 // chunk after the page is idle ($lib/sentryReplay), leaving errors — the reason for the
 // integration — as the only thing on the critical path.
 import * as Sentry from '@sentry/sveltekit';
-import { dropSelfHealingChunkErrors } from '#lib/sentryFilters.js';
+import {
+	dropSelfHealingChunkErrors,
+	scrubSentryBreadcrumb,
+	scrubSentryEvent,
+} from '#lib/sentryFilters.js';
 
 const dsn = (import.meta.env.VITE_SENTRY_DSN as string | undefined) ?? '';
 
@@ -40,7 +44,11 @@ if (dsn) {
 		// square, which drag, which dice. Sessions that end fine are never recorded.
 		replaysSessionSampleRate: 0,
 		replaysOnErrorSampleRate: 1,
-		beforeSend: dropSelfHealingChunkErrors,
+		beforeSend(event, hint) {
+			const kept = dropSelfHealingChunkErrors(event, hint);
+			return kept ? scrubSentryEvent(kept) : null;
+		},
+		beforeBreadcrumb: scrubSentryBreadcrumb,
 	});
 
 	// Replay is the heaviest part of the SDK by far, so it arrives as its own chunk once the

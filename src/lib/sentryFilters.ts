@@ -17,7 +17,7 @@
 // the capture is a later task. If it ever inverted, the cost would be one spurious issue per
 // deploy, never a swallowed real one.
 
-import type { ErrorEvent } from '@sentry/sveltekit';
+import type { Breadcrumb, ErrorEvent } from '@sentry/sveltekit';
 import { RELOADED_AT_KEY } from './staleBundleRecovery';
 
 // The same failure, as each engine words it.
@@ -71,4 +71,34 @@ export function dropSelfHealingChunkErrors(
 	host?: SelfHealHost,
 ): ErrorEvent | null {
 	return isStaleChunkError(event) && isReloadPending(host) ? null : event;
+}
+
+const HANDOFF_FRAGMENT_RE = /dc-handoff=[^\s&#]+/gi;
+const GUEST_CREDENTIAL_RE = /guest:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+export function scrubHandoffSecrets(value: string): string {
+	return value
+		.replace(HANDOFF_FRAGMENT_RE, 'dc-handoff=[redacted]')
+		.replace(GUEST_CREDENTIAL_RE, 'guest:[redacted]');
+}
+
+function scrubUnknown(value: unknown, depth: number): unknown {
+	if (typeof value === 'string') return scrubHandoffSecrets(value);
+	if (depth >= 6 || value === null || typeof value !== 'object') return value;
+	if (Array.isArray(value)) {
+		return value.map((item) => scrubUnknown(item, depth + 1));
+	}
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(value)) {
+		out[k] = scrubUnknown(v, depth + 1);
+	}
+	return out;
+}
+
+export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
+	return scrubUnknown(breadcrumb, 0) as Breadcrumb;
+}
+
+export function scrubSentryEvent(event: ErrorEvent): ErrorEvent {
+	return scrubUnknown(event, 0) as ErrorEvent;
 }

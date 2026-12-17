@@ -27,13 +27,19 @@ class BotStatsStore {
 	stats = $state<Record<string, BotStats>>({});
 
 	constructor() {
+		this.reload();
+	}
+
+	reload() {
 		const stored = getStoredValue('botStats');
-		if (stored) {
-			try {
-				this.stats = JSON.parse(stored);
-			} catch {
-				this.stats = {};
-			}
+		if (!stored) {
+			this.stats = {};
+			return;
+		}
+		try {
+			this.stats = JSON.parse(stored);
+		} catch {
+			this.stats = {};
 		}
 	}
 

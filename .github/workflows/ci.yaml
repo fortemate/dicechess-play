@@ -91,6 +91,9 @@ jobs:
       - name: Check production PWA installation and update lifecycle
         run: npm run test:pwa
 
+      - name: Check dual-origin guest hand-off
+        run: npm run test:handoff
+
       - name: Upload smoke failure trace
         if: failure()
         uses: actions/upload-artifact@v7

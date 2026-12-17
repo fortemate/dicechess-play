@@ -26,6 +26,8 @@
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import AccountMenu from './AccountMenu.svelte';
 	import FirstLoginOnboarding from './FirstLoginOnboarding.svelte';
+	import GuestHandoffDialog from './GuestHandoffDialog.svelte';
+	import GuestHandoffNotice from './GuestHandoffNotice.svelte';
 	import ToastContainer from './ToastContainer.svelte';
 	import BrandMark from './BrandMark.svelte';
 
@@ -137,6 +139,7 @@
 			? 'mx-auto max-w-[1800px] px-3 py-3 sm:px-6 sm:py-4'
 			: `${WIDTH} py-6 max-sm:pb-24 sm:py-8`}"
 	>
+		<GuestHandoffNotice />
 		{@render children()}
 	</main>
 
@@ -218,5 +221,6 @@
 	{/if}
 
 	<ToastContainer />
+	<GuestHandoffDialog />
 	<FirstLoginOnboarding />
 </div>

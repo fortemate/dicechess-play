@@ -5,7 +5,10 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { pwaInfo } from 'virtual:pwa-info';
+	import { HANDOFF_AUTO, HANDOFF_TARGET_ORIGIN } from '#lib/handoff/config.js';
+	import { guestHandoffStore, isAutoHandoffPath } from '#lib/handoff/handoffStore.svelte.js';
 	import { attachPwaUpdate } from '#lib/pwaUpdate.js';
+	import { IS_PLAY_ORIGIN } from '#lib/rules/seo.js';
 	import { attachStaleBundleRecovery } from '#lib/staleBundleRecovery.js';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import { titleOf } from '#lib/shell/destinations.js';
@@ -19,6 +22,7 @@
 	let workerUpdate: ReturnType<typeof attachPwaUpdate>;
 	const reloadHeld = () => chromeStore.reloadHeld || navigating.to !== null;
 	if (browser) {
+		void guestHandoffStore.initReceiver();
 		if (!import.meta.env.DEV) workerUpdate = attachPwaUpdate(reloadHeld);
 		beforeNavigate((navigation) => {
 			if (navigation.type !== 'leave' && workerUpdate?.preparing) navigation.cancel();
@@ -37,6 +41,15 @@
 	$effect(() => {
 		if (workerUpdate && !reloadHeld()) workerUpdate.advance();
 	});
+
+	$effect(() => {
+		if (!browser || IS_PLAY_ORIGIN || !HANDOFF_AUTO || !HANDOFF_TARGET_ORIGIN) return;
+		if (chromeStore.reloadHeld) return;
+		const pathname = page.url.pathname;
+		const standalone = window.matchMedia('(display-mode: standalone)').matches;
+		if (!isAutoHandoffPath(pathname, standalone)) return;
+		void guestHandoffStore.startHandoff(pathname === '/' ? '/play' : undefined);
+	});
 </script>
 
 <svelte:head>
@@ -54,6 +67,6 @@
 
 {#if tvHome}
 	{@render children()}
-{:else}
+{:else if !guestHandoffStore.hydrating}
 	<GameShell {children} />
 {/if}

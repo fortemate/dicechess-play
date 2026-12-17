@@ -40,7 +40,8 @@
 		"test:laboratory:acceptance": "node scripts/laboratory-acceptance/run.mjs",
 		"test:laboratory:pilot:unit": "node --test scripts/laboratory-pilot/*.test.mjs",
 		"test:laboratory:pilot": "node scripts/laboratory-pilot/run.mjs",
-		"test:pwa": "node scripts/prepare-pwa-test.mjs && playwright test --config playwright.pwa.config.ts"
+		"test:pwa": "node scripts/prepare-pwa-test.mjs && playwright test --config playwright.pwa.config.ts",
+		"test:handoff": "node scripts/prepare-handoff-test.mjs && playwright test --config playwright.handoff.config.ts"
 	},
 	"dependencies": {
 		"@fortemate/dicechess-engine": "0.19.3",
