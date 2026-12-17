@@ -97,6 +97,8 @@ For the opt-in isolated service and browser qualification, see the [laboratory a
 | `VITE_SENTRY_DSN`         | build (client)  | Sentry DSN for the `dicechess-play` project. Empty = the SDK is disabled and adds nothing to the bundle      |
 | `VITE_SENTRY_ENVIRONMENT` | build (client)  | Sentry environment tag: `production` on `main`, `preview` on a PR deployment                                 |
 | `SENTRY_AUTH_TOKEN`       | build (CI only) | Uploads source maps so stack traces are readable. Absent = the build skips the upload and ships no maps      |
+| `VITE_SITE_ORIGIN`        | build           | Build-time origin (`https://fortemate.com` by default; `https://play.fortemate.com` on the play target)      |
+| `VITE_CANONICAL_ORIGIN`   | build           | Optional canonical override for prerendered `/rules` and `/licenses` (defaults to `VITE_SITE_ORIGIN`)        |
 
 `VITE_*` values are **baked into the bundle at build time** — the site is Direct-Uploaded to
 Cloudflare Pages, so Pages dashboard variables never reach `vite build`. Changing one means
@@ -114,7 +116,8 @@ src/
 ├── laboratory/                lab-only Svelte app and components
 ├── routes/                    SPA pages (ssr/prerender disabled in +layout.ts)
 │   ├── +layout.svelte         selects the TV page or browser game shell
-│   ├── +page.svelte           Fire TV storefront, screenshots and store link
+│   ├── +page.svelte           Fire TV storefront, screenshots and store link (redirects `/` -> `/play` on `play.*`)
+│   ├── robots.txt/ · sitemap.xml/   prerendered origin-aware crawler endpoints (#297)
 │   ├── rules/                 prerendered rules page (#254) — ssr/prerender re-enabled, so crawlers
 │   │                          get real HTML + OG tags (src/hooks.server.ts strips default head)
 │   ├── licenses/              prerendered open-source licenses disclosure page (#14)

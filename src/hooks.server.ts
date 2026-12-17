@@ -1,4 +1,5 @@
 import type { Handle } from '@sveltejs/kit/hooks';
+import { rewriteDefaultHead } from '#lib/rules/seo.js';
 
 // Build-time head hygiene for the prerendered static pages (#254).
 //
@@ -35,6 +36,7 @@ export function stripDefaultHead(html: string): string {
 export const handle: Handle = ({ event, resolve }) => {
 	const ownsHead = event.route.id !== null && OWNS_OWN_HEAD.has(event.route.id);
 	return resolve(event, {
-		transformPageChunk: ({ html }) => (ownsHead ? stripDefaultHead(html) : html),
+		transformPageChunk: ({ html }) =>
+			ownsHead ? stripDefaultHead(html) : rewriteDefaultHead(html),
 	});
 };

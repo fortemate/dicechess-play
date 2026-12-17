@@ -173,11 +173,12 @@ describe('authStore', () => {
 	});
 
 	describe('signIn', () => {
-		it('is a full-page navigation, because an XHR cannot carry the Google round-trip', async () => {
+		it('is a full-page navigation forwarding window.location.origin when available', async () => {
 			const assign = vi.fn();
-			vi.stubGlobal('window', { location: { assign } });
+			vi.stubGlobal('window', { location: { origin: 'https://play.fortemate.com', assign } });
 			const store = await freshStore();
 			store.signIn();
+			expect(authApi.loginUrl).toHaveBeenCalledWith('https://play.fortemate.com');
 			expect(assign).toHaveBeenCalledWith('http://localhost:8080/auth/login');
 		});
 

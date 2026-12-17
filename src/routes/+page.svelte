@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
 	import { themeStore } from '#lib/stores/themeStore.svelte.js';
+	import { SITE_ORIGIN } from '#lib/rules/seo.js';
 	import BrandMark from '../components/BrandMark.svelte';
 
 	const storeUrl = 'https://www.amazon.com/dp/B0HL6K9N47/';
@@ -34,7 +35,7 @@
 	<meta name="description" content={m.tv_intro()} />
 	<meta property="og:title" content={m.tv_title()} />
 	<meta property="og:type" content="website" />
-	<meta property="og:image" content="https://fortemate.com/social-preview-1200x630.png" />
+	<meta property="og:image" content="{SITE_ORIGIN}/social-preview-1200x630.png" />
 	<meta property="og:description" content={m.tv_intro()} />
 </svelte:head>
 

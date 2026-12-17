@@ -4,11 +4,12 @@ name: 'Ops: Deploy (Cloudflare Pages)'
 # the static dist/ to a Cloudflare Pages "Direct Upload" project. The browser never needs the engine
 # token; Cloudflare never needs a packages PAT.
 #
-# Two destinations, one build path:
-#   push to main / manual dispatch -> the production branch, i.e. fortemate.com
-#   pull request                   -> a per-branch PREVIEW deployment on *.pages.dev, commented
-#                                     on the PR, so the real production bundle is reviewable
-#                                     before it is merged (#187)
+# Two destinations from one codebase (#297):
+#   push to main / manual dispatch ->
+#     1. dicechess-play     (fortemate.com: storefront + parallel app during migration)
+#     2. dicechess-play-app (play.fortemate.com: dedicated game origin)
+#   pull request                   ->
+#     per-branch PREVIEW deployment of dicechess-play on *.pages.dev, commented on the PR (#187)
 #
 # Requires two repo secrets (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN  — token with the "Cloudflare Pages: Edit" permission
@@ -66,12 +67,12 @@ jobs:
           # /live disabled AND recording disabled (games stay in IndexedDB).
           #
           # Previews point at the SAME play-api as production. In practice, though, production's
-          # PLAY_CORS_ORIGINS is pinned to https://fortemate.com (measured: a preview origin gets no
-          # Access-Control-Allow-Origin at all), so the browser blocks every play-api call from a
-          # preview. A preview therefore reviews /play and /practice — setting up and playing a game
-          # against a starter bot in the browser, the surface that broke in #185 — while /arena,
-          # /live/[id], the bot profiles, /leaderboard, the server half of /games
-          # and finished-game recording stay empty on it.
+          # PLAY_CORS_ORIGINS is allowlisted to https://fortemate.com and https://play.fortemate.com
+          # (measured: a preview origin gets no Access-Control-Allow-Origin at all), so the browser
+          # blocks every play-api call from a preview. A preview therefore reviews /play and
+          # /practice — setting up and playing a game against a starter bot in the browser, the
+          # surface that broke in #185 — while /arena, /live/[id], the bot profiles, /leaderboard,
+          # the server half of /games and finished-game recording stay empty on it.
           #
           # Widening that is a play-api change, not a knob here: Cors.policy matches origins by
           # exact string, and Cloudflare mints a new *.pages.dev host per deployment, so there is no
@@ -81,6 +82,8 @@ jobs:
           # repo variable: `||` treats '' as falsy, so an empty vars.VITE_PLAY_API_URL silently
           # yields the production URL.
           VITE_PLAY_API_URL: ${{ vars.VITE_PLAY_API_URL || 'https://api.fortemate.com' }}
+          VITE_SITE_ORIGIN: https://fortemate.com
+          VITE_CANONICAL_ORIGIN: https://fortemate.com
 
           # Sentry, project dicechess-play. The DSN is public by design and is baked into the
           # bundle like every other VITE_ value; an unset repo variable simply leaves the SDK out.
@@ -141,3 +144,42 @@ jobs:
             "🔍 **Preview**: ${PREVIEW_URL}
 
           The production bundle for \`${BRANCH}\`, built exactly as it would deploy. Updated on every push to this PR."
+
+  deploy-play:
+    name: Build & Deploy play.fortemate.com
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup mise
+        uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build for play.fortemate.com
+        run: npm run build
+        env:
+          VITE_PLAY_API_URL: ${{ vars.VITE_PLAY_API_URL || 'https://api.fortemate.com' }}
+          VITE_SITE_ORIGIN: https://play.fortemate.com
+          VITE_CANONICAL_ORIGIN: https://fortemate.com
+          VITE_SENTRY_DSN: ${{ vars.VITE_SENTRY_DSN }}
+          VITE_SENTRY_ENVIRONMENT: production
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
+      - name: Ensure play Pages project exists
+        run: npx --yes wrangler pages project create dicechess-play-app --production-branch=main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy play.fortemate.com to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=dicechess-play-app --branch=main

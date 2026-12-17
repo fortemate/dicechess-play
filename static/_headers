@@ -3,3 +3,6 @@
 
 /sw.js
   Cache-Control: no-cache
+
+/play
+  Link: <https://play.fortemate.com/play>; rel="canonical"

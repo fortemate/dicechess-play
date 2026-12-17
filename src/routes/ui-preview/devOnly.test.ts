@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { renderSitemapXml } from '#lib/rules/seo.js';
 import { refuseOutsideDev } from './devOnly';
 
 // The primitives preview is a development tool (#252). What matters outside the dev server is
@@ -15,13 +15,16 @@ describe('/ui-preview', () => {
 		expect(() => refuseOutsideDev(false)).toThrow(expect.objectContaining({ status: 404 }));
 	});
 
-	it('passes the flag of the build to the guard', () => {
+	it('is not listed in the sitemap on either origin', async () => {
+		const { readFileSync } = await import('node:fs');
 		const route = readFileSync('src/routes/ui-preview/+page.ts', 'utf-8');
 		expect(route).toContain("import { dev } from '$app/env';");
 		expect(route).toContain('refuseOutsideDev(dev);');
-	});
-
-	it('is not listed in the sitemap', () => {
-		expect(readFileSync('static/sitemap.xml', 'utf-8')).not.toContain('ui-preview');
+		expect(renderSitemapXml('https://fortemate.com', 'https://fortemate.com')).not.toContain(
+			'ui-preview',
+		);
+		expect(renderSitemapXml('https://play.fortemate.com', 'https://fortemate.com')).not.toContain(
+			'ui-preview',
+		);
 	});
 });

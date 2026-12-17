@@ -17,7 +17,7 @@
 		"dev": "vite dev",
 		"dev:laboratory": "vite --config vite.laboratory.config.ts",
 		"build": "vite build",
-		"postbuild": "node scripts/verify-bundle.mjs",
+		"postbuild": "node scripts/verify-bundle.mjs && node scripts/verify-site-origin.mjs",
 		"build:laboratory": "vite build --config vite.laboratory.config.ts",
 		"postbuild:laboratory": "node scripts/verify-laboratory-bundle.mjs",
 		"verify:bundle": "node scripts/verify-bundle.mjs",

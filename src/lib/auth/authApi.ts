@@ -74,10 +74,13 @@ export function isAuthEnabled(): boolean {
 
 /**
  * Where to send the browser to sign in. A full-page assignment to this URL is the whole login flow;
- * play-api redirects back to `PLAY_FRONTEND_URL` once the session cookie is set.
+ * when `returnOrigin` is supplied, play-api preserves that allowlisted origin across the OAuth
+ * round-trip (play-api#341).
  */
-export function loginUrl(): string {
-	return `${apiBase()}/auth/login`;
+export function loginUrl(returnOrigin?: string): string {
+	const base = `${apiBase()}/auth/login`;
+	if (!returnOrigin) return base;
+	return `${base}?origin=${encodeURIComponent(returnOrigin)}`;
 }
 
 async function readJson<T>(res: Response): Promise<T | null> {

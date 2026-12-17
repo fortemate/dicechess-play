@@ -50,8 +50,11 @@ describe('authApi', () => {
 			expect(isAuthEnabled()).toBe(false);
 		});
 
-		it('builds the login URL on the play-api base, since login is a full-page navigation', () => {
+		it('builds the login URL on the play-api base, passing return origin when provided', () => {
 			expect(loginUrl()).toBe('http://localhost:8080/auth/login');
+			expect(loginUrl('https://play.fortemate.com')).toBe(
+				'http://localhost:8080/auth/login?origin=https%3A%2F%2Fplay.fortemate.com',
+			);
 		});
 
 		it('never issues a request when auth is unavailable', async () => {
