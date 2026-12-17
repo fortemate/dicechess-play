@@ -29,9 +29,9 @@ export interface FlushSummary {
 
 async function flushRecord(
 	record: LocalGameRecord,
-	guestId: string,
+	defaultGuestId: string,
 ): Promise<IngestResult['outcome']> {
-	const res = await postGame(toGameIngest(record, guestId));
+	const res = await postGame(toGameIngest(record, record.guest_id ?? defaultGuestId));
 	if (res.outcome === 'created' || res.outcome === 'exists') {
 		await markGameAsSynced(record.id);
 	} else if (res.outcome === 'rejected') {

@@ -102,6 +102,7 @@ dist-laboratory/
 # vite-plugin-pwa dev output
 dev-dist/
 .pwa-test/
+.handoff-test/
 
 # Editor / OS
 .idea/

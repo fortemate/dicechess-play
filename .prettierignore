@@ -2,6 +2,7 @@ package-lock.json
 dist/
 dist-laboratory/
 .pwa-test/
+.handoff-test/
 node_modules/
 public/
 .svelte-kit/

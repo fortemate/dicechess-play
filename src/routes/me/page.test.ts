@@ -39,6 +39,7 @@ const state = vi.hoisted(() => {
 			nickname: null as string | null,
 			initial: 'B',
 			loadGuests: vi.fn(),
+			notifyGuestIdentityChanged: vi.fn(),
 			signIn: vi.fn(),
 			signOut: vi.fn(),
 		},

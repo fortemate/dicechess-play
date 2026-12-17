@@ -31,6 +31,7 @@ export interface LocalGameRecord {
 	mode?: 'classic' | 'x2';
 	events?: GameEventInputWire[]; // non-move events (doubling), already in ingest wire shape
 	game_rules?: GameRulesInputWire; // rules and initial snapshot selected at game creation
+	guest_id?: string; // original guest identity when merged across profiles (#298)
 }
 
 interface LocalGamesDBSchema extends DBSchema {
@@ -101,4 +102,18 @@ export async function markGameAsSynced(id: string): Promise<void> {
 /** A permanently-rejected game (400/422): kept for inspection, never retried. */
 export async function markGameAsQuarantined(id: string): Promise<void> {
 	await setSyncStatus(id, 'quarantined');
+}
+
+/** Stamps `guestId` onto existing pending outbox games that have no explicit owner yet (#298). */
+export async function stampPendingGuestId(guestId: string): Promise<void> {
+	const db = await getDB();
+	const tx = db.transaction('local_games', 'readwrite');
+	const pending = await tx.store.index('by-sync-status').getAll('pending');
+	for (const game of pending) {
+		if (!game.guest_id) {
+			game.guest_id = guestId;
+			await tx.store.put(game);
+		}
+	}
+	await tx.done;
 }

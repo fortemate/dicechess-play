@@ -56,6 +56,10 @@ class PreferencesStore {
 	botChallengeColor: 'random' | 'White' | 'Black' = $state('random');
 
 	constructor() {
+		this.reload();
+	}
+
+	reload() {
 		this.loadPracticePreferences();
 		this.loadGamePreferences();
 		this.loadBotChallengePreferences();

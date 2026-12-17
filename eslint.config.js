@@ -85,6 +85,7 @@ export default ts.config(
 			'dist/',
 			'dist-laboratory/',
 			'.pwa-test/',
+			'.handoff-test/',
 			'node_modules/',
 			'.svelte-kit/',
 			'public/',

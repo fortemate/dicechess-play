@@ -100,6 +100,12 @@ class PlayerGamesStore {
 	 * while a load is already in flight, once `hasMore` is false, or before anything has loaded yet
 	 * (there is no oldest game to cursor from).
 	 */
+	async reload(): Promise<void> {
+		const filters = this.#filters;
+		this.reset();
+		return this.load(filters);
+	}
+
 	async loadMore(): Promise<void> {
 		if (this.loading || !this.hasMore || this.games.length === 0) return;
 		this.loading = true;

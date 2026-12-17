@@ -12,7 +12,7 @@
 // another game. Storage that is unavailable (a privacy mode) means no card on the board, never
 // an error: the creator can still resign and create another game.
 
-const KEY = 'dicechess-play-friend-invite';
+export const FRIEND_INVITE_STORAGE_KEY = 'dicechess-play-friend-invite';
 
 interface FriendInvite {
 	gameId: string;
@@ -21,7 +21,7 @@ interface FriendInvite {
 
 function read(): FriendInvite | null {
 	try {
-		const raw = sessionStorage.getItem(KEY);
+		const raw = sessionStorage.getItem(FRIEND_INVITE_STORAGE_KEY);
 		if (!raw) return null;
 		const value: unknown = JSON.parse(raw);
 		if (typeof value !== 'object' || value === null) return null;
@@ -35,7 +35,7 @@ function read(): FriendInvite | null {
 /** Keeps the link to send for `gameId`, replacing the one of an earlier game. */
 export function rememberFriendInvite(gameId: string, url: string): void {
 	try {
-		sessionStorage.setItem(KEY, JSON.stringify({ gameId, url }));
+		sessionStorage.setItem(FRIEND_INVITE_STORAGE_KEY, JSON.stringify({ gameId, url }));
 	} catch {
 		// No storage: the board simply will not show the link.
 	}
@@ -50,7 +50,7 @@ export function recallFriendInvite(gameId: string): string | null {
 /** Lets go of the link of `gameId`: the friend has moved, or the creator hid the card. */
 export function forgetFriendInvite(gameId: string): void {
 	try {
-		if (read()?.gameId === gameId) sessionStorage.removeItem(KEY);
+		if (read()?.gameId === gameId) sessionStorage.removeItem(FRIEND_INVITE_STORAGE_KEY);
 	} catch {
 		// Nothing to forget.
 	}

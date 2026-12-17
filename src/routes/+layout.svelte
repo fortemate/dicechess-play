@@ -5,11 +5,16 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { pwaInfo } from 'virtual:pwa-info';
+	import { HANDOFF_AUTO, HANDOFF_TARGET_ORIGIN } from '#lib/handoff/config.js';
+	import { guestHandoffStore, isAutoHandoffPath } from '#lib/handoff/handoffStore.svelte.js';
 	import { attachPwaUpdate } from '#lib/pwaUpdate.js';
+	import { IS_PLAY_ORIGIN } from '#lib/rules/seo.js';
 	import { attachStaleBundleRecovery } from '#lib/staleBundleRecovery.js';
 	import { chromeStore } from '#lib/stores/chromeStore.svelte.js';
 	import { titleOf } from '#lib/shell/destinations.js';
 	import GameShell from '../components/GameShell.svelte';
+	import GuestHandoffDialog from '../components/GuestHandoffDialog.svelte';
+	import ToastContainer from '../components/ToastContainer.svelte';
 
 	let { children }: { children: Snippet } = $props();
 	let tvHome = $derived(page.url.pathname === '/');
@@ -17,8 +22,13 @@
 	// This layout also renders at build time when the static content pages (/rules,
 	// #254) are prerendered, so browser-only boot work is gated on `browser`.
 	let workerUpdate: ReturnType<typeof attachPwaUpdate>;
-	const reloadHeld = () => chromeStore.reloadHeld || navigating.to !== null;
+	const reloadHeld = () =>
+		chromeStore.reloadHeld ||
+		navigating.to !== null ||
+		guestHandoffStore.hydrating ||
+		Boolean(guestHandoffStore.pendingConflict);
 	if (browser) {
+		void guestHandoffStore.initReceiver();
 		if (!import.meta.env.DEV) workerUpdate = attachPwaUpdate(reloadHeld);
 		beforeNavigate((navigation) => {
 			if (navigation.type !== 'leave' && workerUpdate?.preparing) navigation.cancel();
@@ -37,6 +47,18 @@
 	$effect(() => {
 		if (workerUpdate && !reloadHeld()) workerUpdate.advance();
 	});
+
+	$effect(() => {
+		if (!browser || IS_PLAY_ORIGIN || !HANDOFF_AUTO || !HANDOFF_TARGET_ORIGIN) return;
+		if (chromeStore.reloadHeld) return;
+		const pathname = page.url.pathname;
+		const standalone = window.matchMedia('(display-mode: standalone)').matches;
+		if (!isAutoHandoffPath(pathname, standalone)) return;
+		void guestHandoffStore.startHandoff({
+			pathOverride: pathname === '/' ? '/play' : undefined,
+			cancelIfHeld: () => chromeStore.reloadHeld,
+		});
+	});
 </script>
 
 <svelte:head>
@@ -54,6 +76,13 @@
 
 {#if tvHome}
 	{@render children()}
+{:else if guestHandoffStore.hydrating}
+	<!-- Wait for incoming cross-origin hand-off hydration before mounting the route. -->
+{:else if guestHandoffStore.pendingConflict}
+	<div class="min-h-screen bg-background text-content">
+		<GuestHandoffDialog />
+		<ToastContainer />
+	</div>
 {:else}
 	<GameShell {children} />
 {/if}

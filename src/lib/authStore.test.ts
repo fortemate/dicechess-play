@@ -25,8 +25,9 @@ const authApi = vi.hoisted(() => ({
 	deleteAccount: vi.fn(),
 }));
 
+const mockGuest = vi.hoisted(() => ({ id: 'guest-uuid' }));
 vi.mock('#lib/auth/authApi.js', () => authApi);
-vi.mock('#lib/ingest/guestIdentity', () => ({ getGuestUuid: () => 'guest-uuid' }));
+vi.mock('#lib/ingest/guestIdentity', () => ({ getGuestUuid: () => mockGuest.id }));
 
 async function freshStore() {
 	vi.resetModules();
@@ -350,6 +351,27 @@ describe('authStore', () => {
 			expect(store.status).toBe('signed-out');
 			expect(store.account).toBeNull();
 			expect(store.externalId).toBe('guest:guest-uuid');
+		});
+	});
+
+	describe('notifyGuestIdentityChanged', () => {
+		it('updates currentGuestLinked and externalId after the guest uuid changes', async () => {
+			mockGuest.id = 'linked-guest';
+			authApi.fetchMe.mockResolvedValue({ outcome: 'signed-in', me: ME });
+			authApi.fetchClaimedGuests.mockResolvedValue({
+				outcome: 'ok',
+				guests: ['linked-guest'],
+			});
+			const store = await freshStore();
+			await store.refresh();
+			await store.loadGuests();
+			expect(store.currentGuestLinked).toBe(true);
+
+			mockGuest.id = 'unclaimed-guest';
+			store.notifyGuestIdentityChanged();
+			expect(store.currentGuestLinked).toBe(false);
+
+			mockGuest.id = 'guest-uuid';
 		});
 	});
 });

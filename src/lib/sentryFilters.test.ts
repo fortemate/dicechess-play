@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { ErrorEvent } from '@sentry/sveltekit';
-import { dropSelfHealingChunkErrors, type SelfHealHost } from './sentryFilters';
+import type { Breadcrumb, ErrorEvent } from '@sentry/sveltekit';
+import {
+	dropSelfHealingChunkErrors,
+	scrubHandoffSecrets,
+	scrubSentryBreadcrumb,
+	scrubSentryEvent,
+	type SelfHealHost,
+} from './sentryFilters';
 import { RELOADED_AT_KEY } from './staleBundleRecovery';
 
 const TIME_ORIGIN = 1_000_000;
@@ -84,5 +90,33 @@ describe('dropSelfHealingChunkErrors', () => {
 			timeOrigin: TIME_ORIGIN,
 		};
 		expect(dropSelfHealingChunkErrors(event, {}, host)).toBe(event);
+	});
+});
+
+describe('handoff Sentry scrubbing', () => {
+	it('redacts dc-handoff fragment tokens and guest credentials from events and breadcrumbs', () => {
+		const tokenUrl =
+			'https://play.fortemate.com/play?tab=friend#dc-handoff=v1u.eyJndWVzdElkIjoiZ3Vlc3Q6MDE5In0';
+		const guestId = 'guest:019c8e2a-7b30-7000-8000-00000000000a';
+
+		expect(scrubHandoffSecrets(`${tokenUrl} ${guestId}`)).toBe(
+			'https://play.fortemate.com/play?tab=friend#dc-handoff=[redacted] guest:[redacted]',
+		);
+
+		const scrubbedEvent = scrubSentryEvent({
+			type: undefined,
+			message: `Handoff failed for ${guestId}`,
+			request: { url: tokenUrl },
+			extra: { nested: { id: guestId } },
+		});
+		expect(scrubbedEvent.message).toBe('Handoff failed for guest:[redacted]');
+		expect(scrubbedEvent.request?.url).toContain('dc-handoff=[redacted]');
+		expect(scrubbedEvent.extra).toEqual({ nested: { id: 'guest:[redacted]' } });
+
+		const crumb: Breadcrumb = {
+			category: 'navigation',
+			data: { from: 'https://fortemate.com/me', to: tokenUrl },
+		};
+		expect(scrubSentryBreadcrumb(crumb).data?.to).toContain('dc-handoff=[redacted]');
 	});
 });

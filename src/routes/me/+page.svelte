@@ -32,6 +32,9 @@
 	import { themeStore } from '#lib/stores/themeStore.svelte.js';
 	import { APPEARANCE_PREFERENCES, type AppearancePreference } from '#lib/appearance.js';
 	import { authStore } from '#lib/authStore.svelte.js';
+	import { HANDOFF_AUTO, HANDOFF_TARGET_ORIGIN } from '#lib/handoff/config.js';
+	import { guestHandoffStore } from '#lib/handoff/handoffStore.svelte.js';
+	import { IS_PLAY_ORIGIN } from '#lib/rules/seo.js';
 
 	let guestId = $state('');
 	let restoreInput = $state('');
@@ -48,6 +51,18 @@
 	onMount(() => {
 		guestId = getGuestId();
 		void localGamesStore.load();
+	});
+
+	$effect(() => {
+		if (guestHandoffStore.appliedVersion === 0) return;
+		untrack(() => {
+			guestId = getGuestId();
+			void localGamesStore.load();
+			if (authStore.status === 'signed-out') {
+				playerOpponentsStore.reset();
+				void playerOpponentsStore.load();
+			}
+		});
 	});
 
 	// Which online record this page shows (#226): the signed-in account's union — its own games
@@ -91,6 +106,7 @@
 	function restore() {
 		if (setGuestId(restoreInput)) {
 			guestId = getGuestId();
+			authStore.notifyGuestIdentityChanged?.();
 			restoreInput = '';
 			toastStore.success(m.profile_toast_code_restored());
 			playerOpponentsStore.reset();
@@ -102,6 +118,7 @@
 
 	function reset() {
 		guestId = resetGuestId();
+		authStore.notifyGuestIdentityChanged?.();
 		confirmingReset = false;
 		toastStore.info(m.profile_toast_new_identity());
 		playerOpponentsStore.reset();
@@ -233,7 +250,27 @@
 				</form>
 			</Card>
 
-			<GuestLinkPanel />
+			{#key guestId}
+				<GuestLinkPanel />
+			{/key}
+
+			{#if !IS_PLAY_ORIGIN && HANDOFF_TARGET_ORIGIN && !HANDOFF_AUTO}
+				<Card as="section" padding="lg" aria-labelledby="account-move" class="flex flex-col gap-3">
+					<div>
+						<p class={LABEL}>{m.handoff_me_eyebrow()}</p>
+						<h2 id="account-move" class={H2}>{m.handoff_me_title()}</h2>
+					</div>
+					<p class="m-0 text-content-muted">{m.handoff_me_body()}</p>
+					<Button
+						variant="primary"
+						class="self-start"
+						disabled={guestHandoffStore.transferring}
+						onclick={() => void guestHandoffStore.startHandoff({ pathOverride: '/me' })}
+					>
+						{m.handoff_me_action()}
+					</Button>
+				</Card>
+			{/if}
 
 			<Card as="section" padding="lg" aria-labelledby="account-look" class="flex flex-col gap-3">
 				<h2 id="account-look" class={LABEL}>{m.nav_appearance()}</h2>

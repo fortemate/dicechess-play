@@ -78,6 +78,14 @@ export class ThemeStore {
 		this.apply();
 	}
 
+	reload(): void {
+		if (typeof window === 'undefined') return;
+		const stored = readStored();
+		this.preference = migrateStoredAppearance(stored);
+		if (isLegacyDarkTheme(stored)) writeStored(this.preference);
+		this.apply();
+	}
+
 	setPreference(preference: AppearancePreference): void {
 		if (!isAppearancePreference(preference)) return;
 		// Re-read the live setting rather than trust the last event: `matches` is always current,
