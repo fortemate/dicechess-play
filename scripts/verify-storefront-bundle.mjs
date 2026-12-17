@@ -70,9 +70,35 @@ if (!redirectHtml.includes('name="robots" content="noindex"')) {
 	fail('dist-storefront/redirect.html must include noindex metadata');
 }
 
-const redirectsFile = readOut('_redirects');
-if (!redirectsFile.includes('/* /redirect.html 200')) {
-	fail('dist-storefront/_redirects missing catch-all fallback rule');
+const redirectsLines = readOut('_redirects')
+	.split(/\r?\n/)
+	.map((line) => line.trim())
+	.filter((line) => line.length > 0 && !line.startsWith('#'));
+if (redirectsLines.some((line) => line.startsWith('/* '))) {
+	fail(
+		'dist-storefront/_redirects must not use a root catch-all /* (breaks static storefront assets on Cloudflare Pages)',
+	);
+}
+for (const prefix of [
+	'/play',
+	'/arena',
+	'/games',
+	'/live',
+	'/leaderboard',
+	'/players',
+	'/bots',
+	'/me',
+	'/practice',
+	'/replay',
+	'/lobby',
+	'/table',
+]) {
+	if (
+		!redirectsLines.includes(`${prefix} /redirect.html 200`) ||
+		!redirectsLines.includes(`${prefix}/* /redirect.html 200`)
+	) {
+		fail(`dist-storefront/_redirects missing rewrite rules for moved route ${prefix}`);
+	}
 }
 
 const robots = readOut('robots.txt');

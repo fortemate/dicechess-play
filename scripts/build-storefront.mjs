@@ -244,6 +244,30 @@ writeFileSync(
 	}),
 );
 
+const MOVED_APP_PREFIXES = [
+	'/play',
+	'/arena',
+	'/games',
+	'/live',
+	'/leaderboard',
+	'/players',
+	'/bots',
+	'/me',
+	'/practice',
+	'/replay',
+	'/lobby',
+	'/table',
+];
+
+const redirectRules = [
+	'# Redirect moved game and legacy app routes to the hand-off shim.',
+	'# Storefront pages (/ /rules /licenses /reddit/*) and static assets are intentionally excluded',
+	'# because Cloudflare Pages evaluates _redirects before matching static files.',
+	...MOVED_APP_PREFIXES.map((prefix) => `${prefix} /redirect.html 200`),
+	...MOVED_APP_PREFIXES.map((prefix) => `${prefix}/* /redirect.html 200`),
+	'',
+].join('\n');
+
 // 4. Write SEO & Cloudflare Pages routing/headers metadata + required static assets
 writeFileSync(path.join(outDir, 'robots.txt'), rendered.robotsTxt);
 writeFileSync(path.join(outDir, 'sitemap.xml'), rendered.sitemapXml);
@@ -251,7 +275,7 @@ writeFileSync(
 	path.join(outDir, '_headers'),
 	`/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/sw.js\n  Cache-Control: no-cache\n`,
 );
-writeFileSync(path.join(outDir, '_redirects'), '/* /redirect.html 200\n');
+writeFileSync(path.join(outDir, '_redirects'), redirectRules);
 
 const staticRoot = path.join(repoRoot, 'static');
 for (const file of [

@@ -616,4 +616,23 @@ test.describe('cross-origin guest hand-off (#298)', () => {
 			page.getByRole('heading', { name: 'Dice Chess for Fire TV', level: 1 }),
 		).toBeVisible();
 	});
+
+	test('Returning guest clicking play CTA from /rules preserves identity and table tab (#300)', async ({
+		page,
+	}) => {
+		await seedOrigin(page, `${NEW_PLAY}/play`, {});
+		await seedOrigin(page, `${OLD_AUTO}/rules`, {
+			guestId: GUEST_A,
+			localStorage: { 'dicechess-theme': 'light' },
+		});
+		await page.goto(`${OLD_AUTO}/rules`, { waitUntil: 'load' });
+		await page.getByRole('link', { name: 'Play a human' }).click();
+
+		await expect(page).toHaveURL(`${NEW_PLAY}/play?tab=table`);
+		await expect(page.getByRole('heading', { name: 'Play', exact: true })).toBeVisible();
+		await expect.poll(async () => (await readOriginState(page)).guestId).toBe(GUEST_A);
+		const state = await readOriginState(page);
+		expect(state.guestId).toBe(GUEST_A);
+		expect(state.theme).toBe('light');
+	});
 });

@@ -1,10 +1,30 @@
 // Multi-origin static server for dual-origin Playwright hand-off tests (#298).
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
 let oldMode = 'auto';
+
+function resolveRedirectTarget(root, pathname) {
+	const redirectsPath = resolve(root, '_redirects');
+	if (!existsSync(redirectsPath)) return null;
+	const lines = readFileSync(redirectsPath, 'utf8').split(/\r?\n/);
+	for (const rawLine of lines) {
+		const line = rawLine.trim();
+		if (!line || line.startsWith('#')) continue;
+		const [source, destination, status] = line.split(/\s+/);
+		if (!source || !destination || (status && status !== '200')) continue;
+		const matches =
+			source === '/*' ||
+			pathname === source ||
+			(source.endsWith('/*') && pathname.startsWith(source.slice(0, -1)));
+		if (matches && destination.startsWith('/')) {
+			return resolve(root, `.${destination}`);
+		}
+	}
+	return null;
+}
 
 const MIME = {
 	'.js': 'text/javascript; charset=utf-8',
@@ -39,7 +59,12 @@ function startOriginServer(port, getDir, allowModeSwitch = false) {
 		const root = resolve('.handoff-test', getDir());
 		let file;
 		try {
-			file = resolve(root, pathname === '/' ? 'index.html' : `.${decodeURIComponent(pathname)}`);
+			const normalizedPath = decodeURIComponent(pathname);
+			// Mirror Cloudflare Pages: evaluate _redirects rules before matching static assets.
+			const rewriteTarget = resolveRedirectTarget(root, normalizedPath);
+			file =
+				rewriteTarget ??
+				resolve(root, normalizedPath === '/' ? 'index.html' : `.${normalizedPath}`);
 		} catch {
 			res.writeHead(400).end();
 			return;

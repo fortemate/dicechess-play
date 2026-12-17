@@ -5,6 +5,7 @@
 	import { themeStore } from '#lib/stores/themeStore.svelte.js';
 	import RulesPage from '../components/RulesPage.svelte';
 	import StorefrontShell from './StorefrontShell.svelte';
+	import { interceptPlayLinkForHandoff } from './handoffLink.js';
 
 	const playOrigin = HANDOFF_TARGET_ORIGIN ?? DEFAULT_PLAY_ORIGIN;
 
@@ -15,5 +16,10 @@
 </script>
 
 <StorefrontShell current="rules">
-	<RulesPage playHref="{playOrigin}/play" tableHref="{playOrigin}/play?tab=table" />
+	<RulesPage
+		playHref="{playOrigin}/play"
+		tableHref="{playOrigin}/play?tab=table"
+		onPlayClick={(event) => interceptPlayLinkForHandoff(event, '/play')}
+		onTableClick={(event) => interceptPlayLinkForHandoff(event, '/play?tab=table')}
+	/>
 </StorefrontShell>

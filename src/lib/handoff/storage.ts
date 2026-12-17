@@ -11,11 +11,11 @@ import { botStatsStore } from '#lib/botStatsStore.svelte.js';
 import { preferencesStore } from '#lib/preferencesStore.svelte.js';
 import { localGamesStore } from '#lib/stores/localGamesStore.svelte.js';
 import { themeStore } from '#lib/stores/themeStore.svelte.js';
-import { collectGuestSnapshot, readFollowIntentPins, readLocalStorageMap } from './collect.js';
+import { readFollowIntentPins, readLocalStorageMap } from './collect.js';
 import { isAllowedHandoffSource } from './config.js';
 import { retargetInviteUrl, type FriendInviteRecord, type GuestHandoffPayload } from './payload.js';
 
-export { collectGuestSnapshot };
+export { collectGuestSnapshot } from './collect.js';
 
 export interface TargetStateSummary {
 	guestId: string | null;

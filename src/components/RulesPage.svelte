@@ -14,7 +14,17 @@
 	import Button from './ui/Button.svelte';
 	import Card from './ui/Card.svelte';
 
-	let { playHref, tableHref }: { playHref: string; tableHref: string } = $props();
+	let {
+		playHref,
+		tableHref,
+		onPlayClick,
+		onTableClick,
+	}: {
+		playHref: string;
+		tableHref: string;
+		onPlayClick?: (event: MouseEvent) => void;
+		onTableClick?: (event: MouseEvent) => void;
+	} = $props();
 
 	const sections = [
 		{ id: 'glance', title: m.rules_section_glance_title },
@@ -92,7 +102,7 @@
 			{m.rules_toc_heading()}
 		</p>
 		{@render contents()}
-		<Button variant="primary" size="lg" block href={playHref} class="mt-5">
+		<Button variant="primary" size="lg" block href={playHref} onclick={onPlayClick} class="mt-5">
 			{m.rules_toc_play()}
 		</Button>
 	</nav>
@@ -111,13 +121,13 @@
 				<ParaglideMessage message={m.rules_intro_p1}>
 					{#snippet link({ children })}
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by caller -->
-						<a class={LINK} href={playHref}>{@render children?.()}</a>
+						<a class={LINK} href={playHref} onclick={onPlayClick}>{@render children?.()}</a>
 					{/snippet}
 				</ParaglideMessage>
 			</p>
 
 			<div class="flex flex-col gap-4 lg:hidden">
-				<Button variant="primary" size="lg" block href={playHref}>
+				<Button variant="primary" size="lg" block href={playHref} onclick={onPlayClick}>
 					{m.rules_toc_play()}
 				</Button>
 				<details class="rounded-card border border-border bg-surface">
@@ -490,12 +500,14 @@
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved by caller -->
 				<a
 					href={playHref}
+					onclick={onPlayClick}
 					class="inline-flex min-h-12 items-center justify-center rounded-control bg-surface px-5 font-bold text-content no-underline focus-visible:focus-ring"
 				>
 					{m.rules_cta_play_now()}
 				</a>
 				<a
 					href={tableHref}
+					onclick={onTableClick}
 					class="inline-flex min-h-12 items-center justify-center rounded-control border border-primary-content px-5 font-bold text-primary-content no-underline focus-visible:focus-ring"
 				>
 					{m.rules_cta_play_human()}

@@ -2,11 +2,11 @@
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
 	import { HANDOFF_TARGET_ORIGIN } from '#lib/handoff/config.js';
-	import { peekGuestId } from '#lib/ingest/guestIdentity.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { retireServiceWorkers } from '#lib/pwaUpdate.js';
 	import { DEFAULT_PLAY_ORIGIN } from '#lib/rules/seo.js';
 	import BrandMark from '../components/BrandMark.svelte';
+	import { interceptPlayLinkForHandoff } from './handoffLink.js';
 
 	let { current, children }: { current?: 'rules'; children: Snippet } = $props();
 
@@ -27,9 +27,7 @@
 	];
 
 	function handleExternalPlayLink(event: MouseEvent, path: string): void {
-		if (peekGuestId() === null) return;
-		event.preventDefault();
-		window.location.assign(path);
+		interceptPlayLinkForHandoff(event, path);
 	}
 
 	onMount(() => {

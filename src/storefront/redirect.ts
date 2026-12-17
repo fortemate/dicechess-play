@@ -33,4 +33,4 @@ async function runRedirect(): Promise<void> {
 	}
 }
 
-void runRedirect();
+await runRedirect();
