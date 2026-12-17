@@ -202,6 +202,29 @@ export function attachPwaUpdate(isHeld: () => boolean) {
 	};
 }
 
+function findWaitingWorker(
+	registrations: readonly ServiceWorkerRegistration[],
+	source: MessageEventSource | null,
+): ServiceWorker | null {
+	return registrations.find((reg) => reg.waiting && source === reg.waiting)?.waiting ?? null;
+}
+
+function watchInstallingRetirement(reg: ServiceWorkerRegistration, onUpdate: () => void): void {
+	reg.addEventListener?.('updatefound', () => {
+		reg.installing?.addEventListener?.('statechange', onUpdate);
+	});
+}
+
+async function purgeAllCaches(): Promise<void> {
+	if (typeof caches === 'undefined') return;
+	try {
+		const keys = await caches.keys();
+		await Promise.all(keys.map((key) => caches.delete(key)));
+	} catch {
+		// Ignore Cache Storage denials.
+	}
+}
+
 async function retireRegistration(registration: ServiceWorkerRegistration): Promise<boolean> {
 	if (registration.active && typeof registration.update === 'function') {
 		await registration.update().catch(() => {});
@@ -214,45 +237,79 @@ async function retireRegistration(registration: ServiceWorkerRegistration): Prom
 
 /**
  * Unregister inactive service workers and trigger polite retirement when an active worker still
- * coordinates open holding tabs (#299), keeping this window subscribed to the update handshake so
- * stayed pages never stall retirement.
+ * coordinates open holding tabs (#299), keeping this window subscribed to the update handshake and
+ * retrying retirement until all legacy workers finish unregistering.
  */
-export async function retireServiceWorkers(isHeld: () => boolean = () => false): Promise<void> {
-	let hasActiveLegacyWorker = false;
+export async function retireServiceWorkers(
+	isHeld: () => boolean = () => false,
+): Promise<() => void> {
 	const tracked: ServiceWorkerRegistration[] = [];
 	const workers = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
 	const handshake = workers
 		? attachWindowHandshake(workers, {
-				getCandidate: (source) => {
-					for (const reg of tracked) {
-						if (reg.waiting && source === reg.waiting) return reg.waiting;
-					}
-					return null;
-				},
+				getCandidate: (source) => findWaitingWorker(tracked, source),
 				isHeld,
 				isReloading: () => false,
 				lockBodyOnCommit: false,
 			})
 		: undefined;
 
-	if (workers) {
+	let intervalId: number | undefined;
+	let stopped = false;
+
+	const stop = () => {
+		if (stopped) return;
+		stopped = true;
+		if (intervalId !== undefined) window.clearInterval(intervalId);
+		handshake?.detach();
+	};
+
+	if (!workers) {
+		await purgeAllCaches();
+		return stop;
+	}
+
+	const pollRetirement = async () => {
+		if (stopped) return;
 		try {
-			const registrations = await workers.getRegistrations();
-			tracked.push(...registrations);
-			const activeStates = await Promise.all(registrations.map(retireRegistration));
-			hasActiveLegacyWorker = activeStates.some(Boolean);
+			const current = await workers.getRegistrations();
+			tracked.splice(0, tracked.length, ...current);
+			const active = current.filter((reg) => Boolean(reg.active));
+			if (active.length === 0) {
+				await Promise.all(current.map((reg) => reg.unregister().catch(() => {})));
+				await purgeAllCaches();
+				stop();
+				return;
+			}
+			if (isHeld() || handshake?.preparing) return;
+			for (const reg of active) {
+				reg.waiting?.postMessage({ type: PWA_REQUEST_UPDATE });
+			}
 		} catch {
 			// Ignore storage or service-worker access denials in restricted contexts.
 		}
-	}
-	if (!hasActiveLegacyWorker) {
-		handshake?.detach();
-	}
-	if (hasActiveLegacyWorker || typeof caches === 'undefined') return;
+	};
+
 	try {
-		const keys = await caches.keys();
-		await Promise.all(keys.map((key) => caches.delete(key)));
+		const registrations = await workers.getRegistrations();
+		tracked.push(...registrations);
+		const activeStates = await Promise.all(registrations.map(retireRegistration));
+		if (!activeStates.some(Boolean)) {
+			await purgeAllCaches();
+			stop();
+			return stop;
+		}
+		const triggerPoll = () => {
+			void pollRetirement();
+		};
+		for (const reg of registrations) {
+			watchInstallingRetirement(reg, triggerPoll);
+		}
+		workers.addEventListener?.('controllerchange', triggerPoll);
+		intervalId = window.setInterval(triggerPoll, 2000);
 	} catch {
-		// Ignore Cache Storage denials.
+		// Ignore storage or service-worker access denials in restricted contexts.
 	}
+
+	return stop;
 }

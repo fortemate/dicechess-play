@@ -171,7 +171,8 @@ describe('pwaUpdateHandshake', () => {
 		expect(deleteCache).toHaveBeenCalledWith('runtime');
 	});
 
-	it('triggers polite update handshake and answers CHECK/PREPARE/COMMIT without deleting caches while an active worker owns tabs', async () => {
+	it('triggers polite update handshake, retries waiting workers, and purges caches once retired', async () => {
+		vi.useFakeTimers();
 		const unregister = vi.fn().mockResolvedValue(true);
 		const update = vi.fn().mockResolvedValue(undefined);
 		const waitingWorker = {
@@ -180,6 +181,14 @@ describe('pwaUpdateHandshake', () => {
 			addEventListener: vi.fn(),
 			removeEventListener: vi.fn(),
 		};
+		let currentRegistrations: unknown[] = [
+			{
+				active: { state: 'activated' },
+				waiting: waitingWorker,
+				update,
+				unregister,
+			},
+		];
 		let messageListener: ((event: MessageEvent) => void) | undefined;
 		Object.defineProperty(navigator, 'serviceWorker', {
 			configurable: true,
@@ -188,14 +197,7 @@ describe('pwaUpdateHandshake', () => {
 					if (type === 'message') messageListener = listener;
 				}),
 				removeEventListener: vi.fn(),
-				getRegistrations: vi.fn().mockResolvedValue([
-					{
-						active: { state: 'activated' },
-						waiting: waitingWorker,
-						update,
-						unregister,
-					},
-				]),
+				getRegistrations: vi.fn(async () => currentRegistrations),
 			},
 		});
 		const deleteCache = vi.fn().mockResolvedValue(true);
@@ -207,31 +209,48 @@ describe('pwaUpdateHandshake', () => {
 			},
 		});
 
-		await retireServiceWorkers(() => false);
-		expect(update).toHaveBeenCalledOnce();
-		expect(waitingWorker.postMessage).toHaveBeenCalledWith({ type: PWA_REQUEST_UPDATE });
-		expect(unregister).not.toHaveBeenCalled();
-		expect(deleteCache).not.toHaveBeenCalled();
-		expect(messageListener).toBeTypeOf('function');
+		const stop = await retireServiceWorkers(() => false);
+		try {
+			expect(update).toHaveBeenCalledOnce();
+			expect(waitingWorker.postMessage).toHaveBeenCalledWith({ type: PWA_REQUEST_UPDATE });
+			expect(unregister).not.toHaveBeenCalled();
+			expect(deleteCache).not.toHaveBeenCalled();
+			expect(messageListener).toBeTypeOf('function');
 
-		const askCutoverTab = (type: string) =>
-			new Promise<unknown>((resolve) => {
-				const channel = new MessageChannel();
-				channel.port1.onmessage = ({ data }) => {
-					channel.port1.close();
-					resolve(data);
+			// Periodic retry re-requests retirement if an earlier attempt was declined by a holding tab.
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(waitingWorker.postMessage).toHaveBeenCalledTimes(2);
+
+			const askCutoverTab = async (type: string) => {
+				let reply: unknown;
+				const port2 = {
+					postMessage: (value: unknown) => {
+						reply = value;
+					},
+					close: vi.fn(),
 				};
 				messageListener!({
 					data: { type, attempt: 'att-1' },
 					source: waitingWorker as unknown as ServiceWorker,
-					ports: [channel.port2],
+					ports: [port2],
 				} as unknown as MessageEvent);
-			});
+				return reply;
+			};
 
-		expect(await askCutoverTab(PWA_CHECK_UPDATE)).toBe(true);
-		expect(await askCutoverTab(PWA_PREPARE_UPDATE)).toBe(true);
-		expect(await askCutoverTab(PWA_COMMIT_UPDATE)).toBe(true);
-		expect(document.body.inert).toBe(true);
-		document.body.inert = false;
+			expect(await askCutoverTab(PWA_CHECK_UPDATE)).toBe(true);
+			expect(await askCutoverTab(PWA_PREPARE_UPDATE)).toBe(true);
+			expect(await askCutoverTab(PWA_COMMIT_UPDATE)).toBe(true);
+			expect(document.body.inert).toBe(true);
+			document.body.inert = false;
+
+			// Once the waiting worker activates & unregisters itself, leftover caches are purged.
+			currentRegistrations = [];
+			await vi.advanceTimersByTimeAsync(2000);
+			expect(deleteCache).toHaveBeenCalledWith('workbox-precache-v2');
+		} finally {
+			stop();
+			document.body.inert = false;
+			vi.useRealTimers();
+		}
 	});
 });
