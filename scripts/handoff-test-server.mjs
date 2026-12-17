@@ -20,7 +20,11 @@ function resolveRedirectTarget(root, pathname) {
 			pathname === source ||
 			(source.endsWith('/*') && pathname.startsWith(source.slice(0, -1)));
 		if (matches && destination.startsWith('/')) {
-			return resolve(root, `.${destination}`);
+			// Cloudflare Pages canonicalizes .html destinations with a 308 strip-extension redirect.
+			if (destination.endsWith('.html')) {
+				return { redirectLocation: destination.slice(0, -5) || '/' };
+			}
+			return { file: resolve(root, `.${destination}`) };
 		}
 	}
 	return null;
@@ -61,9 +65,14 @@ function startOriginServer(port, getDir, allowModeSwitch = false) {
 		try {
 			const normalizedPath = decodeURIComponent(pathname);
 			// Mirror Cloudflare Pages: evaluate _redirects rules before matching static assets.
-			const rewriteTarget = resolveRedirectTarget(root, normalizedPath);
+			const rewrite = resolveRedirectTarget(root, normalizedPath);
+			if (rewrite?.redirectLocation) {
+				res.writeHead(308, { Location: rewrite.redirectLocation, 'Cache-Control': 'no-store' });
+				res.end();
+				return;
+			}
 			file =
-				rewriteTarget ??
+				rewrite?.file ??
 				resolve(root, normalizedPath === '/' ? 'index.html' : `.${normalizedPath}`);
 		} catch {
 			res.writeHead(400).end();

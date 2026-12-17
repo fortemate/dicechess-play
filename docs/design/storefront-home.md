@@ -39,7 +39,7 @@ Choose **Option A**: keep `fortemate.com` inside `fortemate/dicechess-play`, spl
 
 1. **Storefront build (`npm run build:storefront` -> `dist-storefront/`):**
    - Configured in `vite.storefront.config.ts` + `scripts/build-storefront.mjs` and verified by `scripts/verify-storefront-bundle.mjs`.
-   - Ships prerendered static HTML + lightweight JS for `/`, `/rules`, and `/licenses`, `/reddit/{terms,privacy}`, the self-retiring `/sw.js`, and explicit `_redirects` `200` rewrites from moved app/legacy routes (`/play`, `/arena`, `/games`, `/live`, `/leaderboard`, `/players`, `/bots`, `/me`, `/practice`, `/replay`, `/lobby`, `/table` + `/*` subpaths) to `redirect.html` (excluding storefront pages and assets).
+   - Ships prerendered static HTML + lightweight JS for `/`, `/rules`, and `/licenses`, `/reddit/{terms,privacy}`, the self-retiring `/sw.js`, and explicit `_redirects` `200` rewrites from moved app/legacy routes (`/play`, `/arena`, `/games`, `/live`, `/leaderboard`, `/players`, `/bots`, `/me`, `/practice`, `/replay`, `/lobby`, `/table` + `/*` subpaths) to extensionless `/redirect` serving `redirect.html` (excluding storefront pages and assets).
    - Enforces at bundle time that **zero** engine, Chessground, game, or API-store modules enter any storefront chunk (and `idb`/IndexedDB code is confined to `redirect.html`).
 2. **Independent path-filtered deployment (`.github/workflows/deploy-storefront.yaml`):**
    - Deploys `dist-storefront/` to Cloudflare Pages project `dicechess-play` only when storefront, `/rules`, `/licenses`, legal pages, hand-off/retirement shims, shared brand assets, or storefront build scripts change.
